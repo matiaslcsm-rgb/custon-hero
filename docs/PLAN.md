@@ -257,7 +257,7 @@ Una partida completa, pero chica.
       - Pega fuerte, a veces aturde, resiste la magia (40%: los que pegan con golpes lo matan más fácil, como en
         el mod) y se enfurece cada 10 segundos: +10% de daño y más velocidad de ataque, sin techo. A los 50
         segundos también se enfurece como los creeps.
-      - Cada vez que vuelve es más fuerte: crece como los creeps y, además, un 15% más por cada aparición.
+      - Cada vez que vuelve es más fuerte: crece como los creeps y, además, un 8% más por cada aparición.
       - Matarlo rápido paga más (el premio de ronda va por puesto) y da 400 de oro base. Si tenés menos de 2 Aegis,
         te da uno; si no, un libro (ver "Roshan: Aegis o libro" en las decisiones abiertas).
       - Se dibuja violeta, más grande, con su nombre y su nivel de furia.
