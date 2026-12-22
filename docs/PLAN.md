@@ -79,6 +79,22 @@ cierra con algo que se puede comprobar.
   la 60). Hoy funciona (a) **un Aegis si tenés menos de 2; si tenés 2 o más, un libro de reentrenamiento (así
   está hoy) (recomendada)**. Otras: (b) siempre un libro, nunca Aegis; (c) al azar, mitad Aegis y mitad libro.
 
+## Lo próximo: antes que cualquier otro ítem
+Pedido del usuario del 2026-12-22: estos tres van primero, en este orden, antes de sumar héroes (Etapa 5).
+- [ ] **Inmunidad después de un aturdimiento (D4).** Aprobada el 2026-11-11 y nunca hecha: cuando a un héroe se le
+      termina un aturdimiento, durante 1 segundo no se lo puede volver a aturdir. Vale para habilidades, ítems y creeps.
+      El resto de D4 (daño por porcentaje de vida a la mitad, invocaciones más débiles en duelos) se hace cuando entre
+      la primera habilidad que lo use: hoy no hay ninguna.
+- [ ] **Botón de velocidad ×2 (D1).** Aprobado el 2026-11-11 y nunca hecho: un botón en pantalla que acelera toda la
+      partida (las 8 arenas, los duelos y los relojes) y se ve si está prendido.
+- [ ] **Balance de los magos.** En el banco del 2026-12-22 (29 partidas, Roshan al 8%) los héroes de inteligencia
+      ganaron el 1% de las veces (67 apariciones), los de fuerza el 4% y los de agilidad el 27%; lo parejo es 12,5%. Los
+      rivales de estilo mago no ganaron ninguna (51 apariciones). Primero hay que medir por qué: si es la IA (qué
+      elige, qué compra, cómo usa el maná) o las reglas (daño de las habilidades contra creeps que crecen sin techo,
+      resistencia mágica de Roshan y de la ronda 60 en adelante). Lo que sea de la IA se arregla. Si hace falta cambiar
+      un número de Dota o una regla del mod, se anota como "(decisión)" con opciones. Se mide antes y después con las
+      mismas semillas y 30 partidas o más.
+
 ## Etapa 0 · Proyecto
 - [x] Carpeta, git y página base (2026-11-10).
 - [x] Repositorio en GitHub: `matiaslcsm-rgb/chaos` (2026-11-10).
