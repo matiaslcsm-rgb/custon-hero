@@ -5,7 +5,6 @@
 
 const INVENTORY_SIZE = 6;
 const SELL_FRACTION = 0.5;
-const ITEM_HOTKEYS = ['z', 'x', 'c', 'v', 'b', 'n'];
 const NEUTRAL_SLOT = INVENTORY_SIZE;
 
 // Values of the Dota data that are plain stats, and the stat each one gives (see recomputeStats).
@@ -16,9 +15,15 @@ const ITEM_STAT_KEYS = {
   bonus_strength: 'str',
   bonus_agility: 'agi',
   bonus_intellect: 'int',
+  bonus_health: 'maxHp',
+  bonus_mana: 'maxMana',
+  bonus_mana_regen: 'manaRegen',
   bonus_movement_speed: 'boots',
   lifesteal_percent: 'lifesteal',
   spell_amp: 'spellAmp',
+  spell_lifesteal: 'spellLifesteal',
+  bonus_cooldown: 'cooldownPct',
+  manacost_reduction: 'manaCostPct',
   mana_regen_multiplier: 'manaRegenPct',
 };
 
@@ -51,6 +56,38 @@ function itemStats(unit, item) {
   }
   if (item.def.stats) Object.assign(stats, item.def.stats(itemContext(null, unit, item)));
   return stats;
+}
+
+// ---- Places in the inventory ----
+
+// Every item has its place (0-5) and keeps it, so its key does not change when another one is bought, sold or used up.
+// unit.items itself is just the list of what it has.
+function placeItems(unit) {
+  const taken = new Set();
+  for (const item of unit.items) {
+    if (item.slot >= 0 && item.slot < INVENTORY_SIZE && !taken.has(item.slot)) taken.add(item.slot);
+    else item.slot = null;
+  }
+  for (const item of unit.items) {
+    if (item.slot !== null) continue;
+    for (let slot = 0; item.slot === null; slot++) if (!taken.has(slot)) item.slot = slot;
+    taken.add(item.slot);
+  }
+}
+
+function itemAt(unit, slot) {
+  if (unit.items.some((item) => !(item.slot >= 0))) placeItems(unit);
+  return unit.items.find((item) => item.slot === slot) || null;
+}
+
+// Moves an item to another place; if there was one there, they trade.
+function moveItem(unit, from, to) {
+  const item = itemAt(unit, from);
+  if (!item || from === to || to < 0 || to >= INVENTORY_SIZE) return false;
+  const other = itemAt(unit, to);
+  if (other) other.slot = from;
+  item.slot = to;
+  return true;
 }
 
 // ---- Buying and selling ----
@@ -102,9 +139,16 @@ function buyItem(unit, key) {
   const problem = buyProblem(unit, key);
   if (problem) return problem;
   const plan = purchasePlan(unit, key);
-  for (const part of plan.used) unit.items.splice(unit.items.findIndex((item) => item.key === part), 1);
+  // It takes the place of the first part it uses up.
+  placeItems(unit);
+  let slot = null;
+  for (const part of plan.used) {
+    const [gone] = unit.items.splice(unit.items.findIndex((item) => item.key === part), 1);
+    if (slot === null) slot = gone.slot;
+  }
   unit.gold -= plan.cost;
-  unit.items.push({ key, def: ITEM_DEFS[key] || {}, cooldown: 0 });
+  unit.items.push({ key, def: ITEM_DEFS[key] || {}, cooldown: 0, slot });
+  placeItems(unit);
   refreshInventory(unit);
   return null;
 }
@@ -114,9 +158,9 @@ function sellPrice(key) {
 }
 
 function sellItem(unit, slot) {
-  const item = unit.items[slot];
+  const item = itemAt(unit, slot);
   if (!item) return false;
-  unit.items.splice(slot, 1);
+  unit.items.splice(unit.items.indexOf(item), 1);
   unit.gold += sellPrice(item.key);
   // Whatever the item had put on its owner goes with it.
   unit.mods = unit.mods.filter((mod) => !(mod.sourceId === unit.id && mod.id.startsWith(`${item.key}:`)));
@@ -138,12 +182,12 @@ function itemProblem(unit, item) {
 // The batch's active items are all instant and need no target, so they do not interrupt the hero.
 // slot: 0-5 for the inventory, NEUTRAL_SLOT for the neutral item.
 function useItem(sim, unit, slot) {
-  const item = slot === NEUTRAL_SLOT ? unit.neutral : unit.items[slot];
+  const item = slot === NEUTRAL_SLOT ? unit.neutral : itemAt(unit, slot);
   if (!item) return 'empty';
   const problem = itemProblem(unit, item);
   if (problem) return problem;
   unit.mana -= DB.items[item.key].mc || 0;
-  item.cooldown = DB.items[item.key].cd || 0;
+  item.cooldown = (DB.items[item.key].cd || 0) * cooldownFactor(unit);
   item.def.active(itemContext(sim, unit, item));
   pushEvent(sim, { type: 'cast', unitId: unit.id, key: item.key });
   return null;
@@ -203,13 +247,21 @@ const ITEM_DEFS = {
       if (c.sim.rng() * 100 >= c.v(isRanged(c.caster) ? 'bash_chance_ranged' : 'bash_chance_melee')) return;
       c.item.cooldown = c.v('bash_cooldown');
       stun(c, target, c.v('bash_duration'));
-      applyDamage(c.sim, c.caster, target, c.v('bonus_chance_damage'), 'physical');
+      applyDamage(c.sim, c.caster, target, c.v('bonus_chance_damage'), 'physical', c.ability.key);
     },
   },
   satanic: {
     text: 'Activa: 6 s con 145% más de robo de vida.',
     active(c) {
       status(c, c.caster, 'unholy', c.v('unholy_duration'), { stats: { lifesteal: c.v('unholy_lifesteal_percent') } });
+    },
+  },
+  bloodstone: {
+    text: 'Los enemigos a 1200 o menos reciben 10% más de daño de tus habilidades. Activa: el robo sube a 60% por 5 s.',
+    stats: (c) => ({ spellAuraPct: c.v('aura_spell_vulnerability') }),
+    active(c) {
+      const extra = c.v('spell_lifesteal_while_active') - c.v('spell_lifesteal');
+      status(c, c.caster, 'pact', c.v('buff_duration'), { stats: { spellLifesteal: extra } });
     },
   },
   mask_of_madness: {

@@ -2,11 +2,17 @@
 
 // Dota 2 attribute formulas. Pure functions, no state.
 
-const HP_PER_STR = 22;
+// Our rule: more than Dota's 22, because what a strength hero does here is hold the wave.
+const HP_PER_STR = 28;
 const HP_REGEN_PER_STR = 0.1;
 const MANA_PER_INT = 12;
 const MANA_REGEN_PER_INT = 0.05;
 const MAGIC_RESIST_PER_INT = 0.1;
+// Our rule (not Dota's): intelligence makes spells stronger, so a mage keeps up with creeps that grow every round
+// the way strength and agility already do for attacks.
+const SPELL_AMP_PER_INT = 0.7;
+// Our rule: whoever fights up close takes less damage, because it cannot keep its distance.
+const MELEE_TOUGHNESS = 20;
 const ARMOR_PER_AGI = 1 / 6;
 const ATTACK_SPEED_PER_AGI = 1;
 const UNIVERSAL_DAMAGE_PER_ATTR = 0.45;
@@ -33,6 +39,7 @@ function attributeStats(primaryAttr, str, agi, int) {
     maxMana: int * MANA_PER_INT,
     manaRegen: int * MANA_REGEN_PER_INT,
     magicResist: int * MAGIC_RESIST_PER_INT,
+    spellAmp: int * SPELL_AMP_PER_INT,
     armor: agi * ARMOR_PER_AGI,
     attackSpeed: agi * ATTACK_SPEED_PER_AGI,
     damage: primaryAttr === 'all' ? (str + agi + int) * UNIVERSAL_DAMAGE_PER_ATTR : { str, agi, int }[primaryAttr],
@@ -57,6 +64,8 @@ function heroStats(hero, level) {
     maxMana: hero.base_mana + fromAttrs.maxMana,
     manaRegen: hero.base_mana_regen + fromAttrs.manaRegen,
     armor: hero.base_armor + fromAttrs.armor,
+    spellAmp: fromAttrs.spellAmp,
+    damageTakenPct: hero.attack_type === 'Melee' ? -MELEE_TOUGHNESS : 0,
     magicResist: hero.base_mr + fromAttrs.magicResist,
     damageMin: hero.base_attack_min + fromAttrs.damage,
     damageMax: hero.base_attack_max + fromAttrs.damage,

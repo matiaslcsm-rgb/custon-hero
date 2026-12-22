@@ -7,8 +7,9 @@ const BASIC_MAX_LEVEL = 4;
 const ULT_MAX_LEVEL = 3;
 const ULT_HERO_LEVELS = [6, 12, 18];
 const MULTICAST_DELAY = 0.6;
-const BASIC_HOTKEYS = ['q', 'w', 'e', 'd', 'f'];
-const ULT_HOTKEY = 'r';
+// Bloodstone's aura, and the most that items can shorten cooldowns.
+const SPELL_AURA_RADIUS = 1200;
+const MAX_COOLDOWN_PCT = 25;
 
 // ---- Reading numbers from the Dota data ----
 
@@ -34,11 +35,17 @@ function abilityCooldown(ability) {
   return cooldown === undefined ? 0 : levelValue(cooldown, ability.level);
 }
 
-// owner: whoever casts it, for the abilities whose cost depends on them (Unrefined Fireblast).
+// Two Octarine Cores do not add up to more than one.
+function cooldownFactor(unit) {
+  return 1 - Math.min(MAX_COOLDOWN_PCT, unit.stats.cooldownPct) / 100;
+}
+
+// owner: whoever casts it: items make it cheaper, and some costs depend on them (Unrefined Fireblast).
 function abilityManaCost(ability, owner) {
   if (ability.def.manaCost && owner) return ability.def.manaCost(owner);
   const cost = DB.abilities[ability.key].mc;
-  return cost === undefined ? 0 : levelValue(cost, ability.level);
+  const cheaper = owner ? 1 - owner.stats.manaCostPct / 100 : 1;
+  return cost === undefined ? 0 : levelValue(cost, ability.level) * cheaper;
 }
 
 function abilityCastRange(ability) {
@@ -50,14 +57,9 @@ function abilityAoe(ability) {
   return ability.def.aoe ? abilityValue(ability, ability.def.aoe) : 0;
 }
 
-// Dota's layout: basic abilities on Q W E D F in order, the ultimate on R.
-// A second ultimate (possible once abilities are drafted) takes the next free basic key; without any ultimate,
-// a sixth basic one (Paragon Book) takes R.
+// The keys go in the order of the abilities, and the player can change that order (js/controls.js).
 function abilityHotkeys(abilities) {
-  const free = BASIC_HOTKEYS.slice();
-  const ult = abilities.findIndex((ability) => ability.def.ult);
-  if (ult === -1) free.push(ULT_HOTKEY);
-  return abilities.map((ability, index) => (index === ult ? ULT_HOTKEY : free.shift() || null));
+  return abilities.map((ability, index) => (index < ABILITY_KEYS ? KEYS[`ability${index + 1}`] : null));
 }
 
 // What an ability's code receives: who casts, on what, and `v` to read its numbers.
@@ -120,6 +122,12 @@ function refreshPassives(unit) {
   equippedItems(unit).forEach((item, slot) => {
     unit.mods.push({ id: `item:${item.neutral ? 'neutral' : slot}`, passive: true, sourceId: unit.id, duration: Infinity, stacks: 1, tickTimer: 0, stats: itemStats(unit, item) });
   });
+  for (const key of unit.relics || []) {
+    if (RELICS[key].stats) unit.mods.push({ id: `relic:${key}`, passive: true, sourceId: unit.id, duration: Infinity, stacks: 1, tickTimer: 0, stats: RELICS[key].stats(unit) });
+  }
+  const gift = giftOf(unit);
+  if (gift && gift.stats) unit.mods.push({ id: 'gift', passive: true, sourceId: unit.id, duration: Infinity, stacks: 1, tickTimer: 0, stats: gift.stats(unit) });
+  if (unit.tonics) unit.mods.push({ id: 'tonics', passive: true, sourceId: unit.id, duration: Infinity, stacks: 1, tickTimer: 0, stats: tonicStats(unit) });
   for (const ability of unit.abilities) {
     if (ability.level > 0 && ability.def.stats) {
       unit.mods.push({
@@ -132,9 +140,6 @@ function refreshPassives(unit) {
         stats: ability.def.stats(abilityContext(null, unit, ability)),
       });
     }
-  }
-  if (unit.curses) {
-    unit.mods.push({ id: 'curse', passive: true, sourceId: unit.id, duration: Infinity, stacks: unit.curses, tickTimer: 0, stats: curseStats() });
   }
   recomputeStats(unit);
 }
@@ -205,6 +210,8 @@ function releaseAbility(c) {
   const projectile = {
     x: c.caster.x,
     y: c.caster.y,
+    fromId: c.caster.id,
+    spell: c.ability.key,
     speed: c.v(def.projectile),
     onHit: (hitTarget) => def.hit(Object.assign({}, c, { target: hitTarget || c.target })),
   };
@@ -222,7 +229,7 @@ function releaseAbility(c) {
 
 function fireAbility(sim, unit, ability, target, point) {
   unit.mana -= abilityManaCost(ability, unit);
-  ability.cooldown = abilityCooldown(ability);
+  ability.cooldown = abilityCooldown(ability) * cooldownFactor(unit);
   const charges = ability.def.charges;
   if (charges) {
     if (ability.charges >= abilityValue(ability, charges.count)) ability.chargeTimer = abilityValue(ability, charges.restore);
@@ -275,7 +282,14 @@ function stepCastOrder(sim, unit, dt) {
 const neg = (value) => -Math.abs(value);
 
 function spellDamage(c, target, amount, type) {
-  return applyDamage(c.sim, c.caster, target, amount * (1 + c.caster.stats.spellAmp / 100), type || 'magical');
+  const { spellAmp, spellAuraPct, spellLifesteal } = c.caster.stats;
+  const weakness = distance(c.caster, target) <= SPELL_AURA_RADIUS ? spellAuraPct : 0;
+  const dealt = applyDamage(c.sim, c.caster, target, amount * (1 + spellAmp / 100) * (1 + weakness / 100), type || 'magical', c.ability.key);
+  // As in Dota, pure damage does not heal. Creeps heal in full, the same as attack lifesteal here.
+  if (spellLifesteal > 0 && type !== 'pure' && !c.caster.dead && target.team !== c.caster.team) {
+    gainHealth(c.caster, dealt * spellLifesteal / 100);
+  }
+  return dealt;
 }
 
 // Applies a status named after the ability, so each ability's effects refresh instead of piling up.
@@ -341,6 +355,57 @@ function teleportNextTo(unit, target) {
   const gap = unit.radius + target.radius + 4;
   unit.x = target.x + Math.cos(angle) * gap;
   unit.y = target.y + Math.sin(angle) * gap;
+}
+
+// How far a point is from the stretch between two others.
+function lineDistance(from, to, point) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const long = dx * dx + dy * dy;
+  const along = long ? Math.min(1, Math.max(0, ((point.x - from.x) * dx + (point.y - from.y) * dy) / long)) : 0;
+  return Math.hypot(point.x - from.x - dx * along, point.y - from.y - dy * along);
+}
+
+// Something that flies in a straight line towards a point, to the end of its range, and touches everyone on the way
+// once. hit(enemy) returns true to stop it there.
+// kind: how it is drawn: 'rope' (a hook at the end of a chain), 'arrow' or 'wave'.
+function straightShot(c, point, { speed, radius, range, color, kind = 'wave' }, hit) {
+  const { caster } = c;
+  const angle = distance(caster, point) > 0 ? Math.atan2(point.y - caster.y, point.x - caster.x) : caster.facing;
+  const tick = 1 / 30;
+  const seen = new Set();
+  addZone(c.sim, {
+    x: caster.x,
+    y: caster.y,
+    radius,
+    duration: range / speed,
+    interval: tick,
+    color,
+    shot: { angle, owner: caster, kind },
+    run: (zone) => {
+      zone.x += Math.cos(angle) * speed * tick;
+      zone.y += Math.sin(angle) * speed * tick;
+      for (const enemy of enemiesOf(c, zone, radius).sort((a, b) => distance(caster, a) - distance(caster, b))) {
+        if (seen.has(enemy.id)) continue;
+        seen.add(enemy.id);
+        if (hit(enemy)) {
+          zone.duration = 0;
+          return;
+        }
+      }
+    },
+  });
+}
+
+// Drags a unit next to another one.
+function pullTo(unit, target, duration) {
+  const gap = unit.radius + target.radius + 10;
+  const angle = Math.atan2(target.y - unit.y, target.x - unit.x);
+  knockUnit(target, unit.x + Math.cos(angle) * gap, unit.y + Math.sin(angle) * gap, Math.max(0.05, duration));
+}
+
+function healUnit(unit, amount) {
+  gainHealth(unit, amount);
 }
 
 function isFacing(unit, target, halfAngle) {

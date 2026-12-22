@@ -29,9 +29,27 @@ function createBenchTally() {
   return {
     matches: 0, abilities: new Map(), pairs: new Map(), heroes: new Map(),
     income: { creeps: 0, rounds: 0, duels: 0, bets: 0 }, endRounds: [], unfinished: 0, duels: 0, favouriteWins: 0,
-    outRounds: new Map(),
+    outRounds: new Map(), groups: new Map(),
   };
 }
+
+// Joins the tally of another batch of matches (tools/bench.js plays them in parallel).
+function mergeBenchTally(into, from) {
+  for (const key of ['matches', 'unfinished', 'duels', 'favouriteWins']) into[key] += from[key];
+  into.endRounds.push(...from.endRounds);
+  for (const key of Object.keys(into.income)) into.income[key] += from.income[key];
+  for (const [round, count] of from.outRounds) into.outRounds.set(round, (into.outRounds.get(round) || 0) + count);
+  for (const name of ['abilities', 'pairs', 'heroes', 'groups']) {
+    for (const [key, entry] of from[name]) {
+      const own = into[name].get(key);
+      if (!own) into[name].set(key, Object.assign({}, entry));
+      else for (const field of Object.keys(entry)) own[field] += entry[field];
+    }
+  }
+}
+
+const BENCH_ATTRIBUTES = { str: 'fuerza', agi: 'agilidad', int: 'inteligencia', all: 'universal' };
+const BENCH_STYLES = { fighter: 'estilo peleador', mage: 'estilo mago', mixed: 'estilo mixto' };
 
 function benchCount(map, key, won) {
   const entry = map.get(key) || { seen: 0, won: 0 };
@@ -46,6 +64,7 @@ function tallyBenchMatch(tally, played) {
   tally.matches++;
   if (match.over) tally.endRounds.push(match.round);
   else tally.unfinished++;
+  const standing = playerStanding(match);
   for (const player of match.players) {
     const won = player === winner;
     const keys = player.game.hero.abilities.map((ability) => ability.key).sort();
@@ -54,6 +73,13 @@ function tallyBenchMatch(tally, played) {
       for (let b = a + 1; b < keys.length; b++) benchCount(tally.pairs, `${keys[a]} + ${keys[b]}`, won);
     }
     benchCount(tally.heroes, player.game.hero.name, won);
+    const place = player.place !== null ? player.place : standing.indexOf(player) + 1;
+    for (const group of [BENCH_ATTRIBUTES[player.game.hero.data.primary_attr], player.brain && BENCH_STYLES[player.brain.style]]) {
+      if (!group) continue;
+      benchCount(tally.groups, group, won);
+      const entry = tally.groups.get(group);
+      entry.places = (entry.places || 0) + place;
+    }
     if (player.outRound !== null && player.place > 1) tally.outRounds.set(player.outRound, (tally.outRounds.get(player.outRound) || 0) + 1);
     for (const source of Object.keys(tally.income)) tally.income[source] += player.game.income[source];
   }
@@ -90,6 +116,12 @@ function benchReport(tally, maxRounds) {
   lines.push('');
   lines.push('Héroes: veces que ganó sobre veces que jugó (se espera 12,5%).');
   for (const row of benchRows(tally.heroes, 1)) lines.push(`  ${row.key.padEnd(20)} ${benchPercent(row.rate).padStart(6)}  (${row.seen})`);
+  lines.push('');
+  lines.push('Por atributo y estilo (puesto promedio parejo: 4,5):');
+  for (const row of benchRows(tally.groups, 1)) {
+    const places = (tally.groups.get(row.key).places / row.seen).toFixed(2);
+    lines.push(`  ${row.key.padEnd(20)} ${benchPercent(row.rate).padStart(6)}  (${row.seen})  puesto ${places}`);
+  }
   lines.push('');
   lines.push('Las 10 habilidades que más ganan:');
   for (const row of benchRows(tally.abilities, 1).slice(0, 10)) {

@@ -12,6 +12,8 @@ const AI_RESERVE = { spender: 0, balanced: 0.25, saver: 0.5 };
 // What each ability is good for, so the computer can judge a draft option and when to cast it.
 // area: hits several (creeps) · stun: control (duels) · nuke: single-target damage · attack: makes attacks
 // better · buff: casts on itself · defense: keeps it alive · magic: helps other spells.
+// single: aimed at a point, but worth it for one enemy.
+// heroesOnly: does nothing to creeps, so it waits for a duel.
 // reach (optional): how close the enemies must be for a no-target ability without an area to be worth casting.
 const AI_ABILITY_INFO = {
   sven_storm_bolt: { tags: ['stun', 'area', 'nuke'] },
@@ -23,7 +25,7 @@ const AI_ABILITY_INFO = {
   ogre_magi_ignite: { tags: ['nuke'] },
   ogre_magi_bloodlust: { tags: ['attack', 'buff'] },
   ogre_magi_multicast: { tags: ['magic'] },
-  axe_berserkers_call: { tags: ['stun', 'area', 'defense'] },
+  axe_berserkers_call: { tags: ['stun', 'defense'] },
   axe_battle_hunger: { tags: ['nuke'] },
   axe_counter_helix: { tags: ['area', 'defense'] },
   axe_culling_blade: { tags: ['nuke'] },
@@ -53,28 +55,84 @@ const AI_ABILITY_INFO = {
   zuus_lightning_bolt: { tags: ['stun', 'nuke'] },
   zuus_heavenly_jump: { tags: ['area'] },
   zuus_lightning_hands: { tags: ['attack'] },
-  zuus_thundergods_wrath: { tags: ['area', 'nuke'], reach: Infinity },
+  zuus_thundergods_wrath: { tags: ['nuke'], reach: Infinity, heroesOnly: true },
   skywrath_mage_arcane_bolt: { tags: ['nuke'] },
-  skywrath_mage_concussive_shot: { tags: ['nuke'] },
+  skywrath_mage_concussive_shot: { tags: ['area', 'nuke'] },
   skywrath_mage_ancient_seal: { tags: ['stun'] },
   skywrath_mage_mystic_flare: { tags: ['area', 'nuke'] },
+  pudge_meat_hook: { tags: ['nuke'], single: true },
+  pudge_rot: { tags: ['area'] },
+  pudge_flesh_heap: { tags: ['defense', 'buff'] },
+  pudge_dismember: { tags: ['stun', 'nuke'] },
+  tidehunter_gush: { tags: ['nuke'] },
+  tidehunter_kraken_shell: { tags: ['defense', 'buff'] },
+  tidehunter_anchor_smash: { tags: ['area', 'attack'] },
+  tidehunter_ravage: { tags: ['stun', 'area'] },
+  juggernaut_blade_fury: { tags: ['area', 'defense'] },
+  juggernaut_healing_ward: { tags: ['defense', 'buff'] },
+  juggernaut_blade_dance: { tags: ['attack'] },
+  juggernaut_omni_slash: { tags: ['attack', 'nuke'] },
+  ursa_earthshock: { tags: ['area'] },
+  ursa_overpower: { tags: ['attack', 'buff'] },
+  ursa_fury_swipes: { tags: ['attack'] },
+  ursa_enrage: { tags: ['defense', 'buff'] },
+  lina_dragon_slave: { tags: ['area', 'nuke'] },
+  lina_light_strike_array: { tags: ['stun', 'area'] },
+  lina_fiery_soul: { tags: ['attack', 'magic'] },
+  lina_laguna_blade: { tags: ['nuke'] },
+  lich_frost_nova: { tags: ['area', 'nuke'] },
+  lich_frost_shield: { tags: ['defense', 'area'] },
+  lich_sinister_gaze: { tags: ['stun'] },
+  lich_chain_frost: { tags: ['area', 'nuke'] },
+  tiny_avalanche: { tags: ['stun', 'area'] },
+  tiny_toss: { tags: ['nuke', 'area'] },
+  tiny_tree_grab: { tags: ['attack', 'area', 'buff'] },
+  tiny_grow: { tags: ['attack', 'defense'] },
+  dragon_knight_breathe_fire: { tags: ['area', 'nuke'] },
+  dragon_knight_dragon_tail: { tags: ['stun'] },
+  dragon_knight_dragon_blood: { tags: ['defense'] },
+  dragon_knight_elder_dragon_form: { tags: ['attack', 'area', 'buff'] },
+  drow_ranger_frost_arrows: { tags: ['attack'] },
+  drow_ranger_multishot: { tags: ['attack', 'area'] },
+  drow_ranger_wave_of_silence: { tags: ['stun', 'defense'] },
+  drow_ranger_marksmanship: { tags: ['attack'] },
+  queenofpain_shadow_strike: { tags: ['nuke'] },
+  queenofpain_blink: { tags: ['defense'], escape: true },
+  queenofpain_scream_of_pain: { tags: ['area', 'nuke'] },
+  queenofpain_sonic_wave: { tags: ['area', 'nuke'] },
+  earthshaker_fissure: { tags: ['stun', 'area'] },
+  earthshaker_enchant_totem: { tags: ['attack', 'buff'] },
+  earthshaker_aftershock: { tags: ['stun', 'area'] },
+  earthshaker_echo_slam: { tags: ['area', 'nuke'] },
+  bristleback_viscous_nasal_goo: { tags: ['attack'] },
+  bristleback_quill_spray: { tags: ['area', 'attack'] },
+  bristleback_bristleback: { tags: ['defense', 'area'] },
+  bristleback_warpath: { tags: ['attack'] },
+  mirana_starfall: { tags: ['area', 'nuke'] },
+  mirana_arrow: { tags: ['stun', 'nuke'], single: true },
+  mirana_leap: { tags: ['defense'], escape: true },
+  mirana_invis: { tags: ['defense', 'attack', 'buff'] },
+  necrolyte_death_pulse: { tags: ['area', 'defense'] },
+  necrolyte_ghost_shroud: { tags: ['defense', 'buff'] },
+  necrolyte_heartstopper_aura: { tags: ['area'] },
+  necrolyte_reapers_scythe: { tags: ['nuke', 'stun'] },
 };
 
 // How much each style likes each kind of ability.
 const AI_STYLE_WEIGHTS = {
   fighter: { attack: 3, defense: 1.5, area: 1.5, stun: 1, nuke: 0.5, buff: 1, magic: 0 },
-  mage: { attack: 0, defense: 1, area: 2, stun: 1.5, nuke: 2.5, buff: 0.5, magic: 2 },
+  mage: { attack: 0, defense: 1, area: 3, stun: 1.5, nuke: 1.5, buff: 0.5, magic: 2 },
   mixed: { attack: 1.5, defense: 1.2, area: 1.8, stun: 1.2, nuke: 1.5, buff: 1, magic: 1 },
 };
 
 // Shopping lists: the finished items each style works towards, in order. Components are bought on the way.
 const AI_SHOPPING = {
-  fighter: ['power_treads', 'mask_of_madness', 'lesser_crit', 'basher', 'black_king_bar', 'satanic', 'greater_crit'],
-  mage: ['phase_boots', 'kaya', 'black_king_bar', 'basher', 'satanic', 'reaver'],
-  mixed: ['phase_boots', 'kaya', 'lesser_crit', 'black_king_bar', 'satanic', 'greater_crit'],
+  fighter: ['power_treads', 'lesser_crit', 'black_king_bar', 'satanic', 'basher', 'greater_crit', 'moon_shard'],
+  mage: ['phase_boots', 'kaya', 'black_king_bar', 'kaya_and_sange', 'bloodstone', 'octarine_core', 'satanic'],
+  mixed: ['phase_boots', 'kaya_and_sange', 'black_king_bar', 'bloodstone', 'satanic', 'greater_crit'],
 };
 // Items that come from upgrading another one of the list: owning them also counts as owning the base.
-const AI_UPGRADES = { greater_crit: 'lesser_crit', satanic: 'reaver' };
+const AI_UPGRADES = { greater_crit: 'lesser_crit', satanic: 'reaver', kaya_and_sange: 'kaya' };
 
 function pickFrom(rng, list) {
   return list[Math.floor(rng() * list.length)];
@@ -94,22 +152,21 @@ function abilityTags(key) {
 
 // ---- Bans ----
 
-// The abilities the bench marks as the strongest (owners who win the most; bench of 24 matches, 2026-11-12, before
-// the bans). Each computer player bans one of them at random, never one already banned; if the list runs out,
-// any ability of the batch. To be updated by hand after each bench.
+// The abilities the bench marks as the strongest (their owners finish the highest; bench of 88 matches with 16 heroes, 2026-12-22).
+// To be updated by hand after each bench.
 const AI_BAN_TARGETS = [
-  'sniper_headshot', 'zuus_lightning_hands', 'phantom_assassin_phantom_strike', 'sven_great_cleave',
-  'ogre_magi_bloodlust', 'sniper_take_aim', 'phantom_assassin_coup_de_grace', 'viper_poison_attack',
+  'tiny_grow', 'bristleback_bristleback', 'tiny_tree_grab', 'lich_frost_shield',
+  'luna_moon_glaive', 'earthshaker_aftershock', 'dragon_knight_elder_dragon_form', 'sven_great_cleave',
 ];
+// How much more likely one of those is to be banned. Not always the same eight, or nobody would ever play them.
+const AI_BAN_LEAN = 3;
 
 function aiBanAbilities(rng, count, taken) {
   const bans = [];
   for (let i = 0; i < count; i++) {
-    const banned = new Set(taken.concat(bans));
-    let options = AI_BAN_TARGETS.filter((key) => !banned.has(key));
-    if (!options.length) options = draftPool().filter((key) => !banned.has(key));
-    if (!options.length) break;
-    bans.push(pickFrom(rng, options));
+    const open = draftPool().filter((key) => !taken.includes(key) && !bans.includes(key));
+    if (!open.length) break;
+    bans.push(pickFrom(rng, open.flatMap((key) => Array(AI_BAN_TARGETS.includes(key) ? AI_BAN_LEAN : 1).fill(key))));
   }
   return bans;
 }
@@ -130,7 +187,19 @@ function draftScore(brain, hero, key, rng) {
   if (tags.includes('defense') && !owned.includes('defense') && hero.abilities.length >= 2) score += 1;
   // A second ultimate competes with the first one for points.
   if (ABILITY_DEFS[key].ult && hero.abilities.some((ability) => ability.def.ult)) score -= 3;
+  // Useless against the waves, which are most of the match.
+  if (AI_ABILITY_INFO[key].heroesOnly) score -= 2;
   return score + rng() * 1.5;
+}
+
+// Whoever starts undecided takes a side once its kit shows one: half a fighter and half a mage loses to both.
+const AI_DECIDES_AT = 2;
+
+function leaningOf(hero) {
+  const fit = (style) => hero.abilities.reduce((sum, ability) => sum + abilityTags(ability.key).reduce((total, tag) => total + (AI_STYLE_WEIGHTS[style][tag] || 0), 0), 0);
+  const gap = fit('fighter') - fit('mage');
+  if (gap === 0) return hero.data.primary_attr === 'int' ? 'mage' : 'fighter';
+  return gap > 0 ? 'fighter' : 'mage';
 }
 
 function aiPickDraft(game, brain) {
@@ -145,7 +214,9 @@ function aiPickDraft(game, brain) {
     }
   }
   brain.scores[best] = bestScore;
-  return pickDraft(game, best);
+  const picked = pickDraft(game, best);
+  if (brain.style === 'mixed' && game.hero.abilities.length >= AI_DECIDES_AT) brain.style = leaningOf(game.hero);
+  return picked;
 }
 
 // ---- Levelling ----
@@ -206,12 +277,39 @@ function shoppingList(hero, brain) {
   return list;
 }
 
+// Before its own duel, the item that stops what the rival relies on, if the gold is enough to have it whole.
+// One at a time: the rest of the bag is for the waves.
+function aiCounter(game) {
+  const hero = game.hero;
+  const match = game.match;
+  if (!match || !match.duel || match.duel.state !== 'betting') return null;
+  const me = [match.duel.a, match.duel.b].find((player) => player.game === game);
+  if (!me || hero.items.some((item) => DB.counters.includes(item.key))) return null;
+  const rival = me === match.duel.a ? match.duel.b : match.duel.a;
+  const useful = traitsOf(rival.game.hero).flatMap((trait) => TRAITS[trait].items)
+    .filter((key) => buyProblem(hero, key) === null);
+  if (!useful.length) return null;
+  const key = pickFrom(game.sim.rng, useful);
+  return buyFromShop(game, key) === null ? key : null;
+}
+
+// A full bag with something of the list still missing: the counter makes room for it.
+function aiMakeRoom(game, brain) {
+  const hero = game.hero;
+  if (hero.items.length < INVENTORY_SIZE || shoppingList(hero, brain).every((key) => ownsItem(hero, key))) return;
+  const spare = hero.items.find((item) => DB.counters.includes(item.key));
+  placeItems(hero);
+  if (spare) sellFromInventory(game, spare.slot);
+}
+
 // Buys along the shopping list while the gold it is willing to spend allows.
 function aiShop(game, brain) {
   const hero = game.hero;
+  aiMakeRoom(game, brain);
+  const counter = aiCounter(game);
   const budgetStart = hero.gold * (1 - AI_RESERVE[brain.money]);
   let spent = 0;
-  const bought = [];
+  const bought = counter ? [counter] : [];
   // The shard is cheap: as soon as it upgrades something.
   if (aghanimUpgrades(hero, 'shard').length && itemCost(SHARD) <= budgetStart && buyShard(game) === null) {
     spent += itemCost(SHARD);
@@ -232,16 +330,21 @@ function aiShop(game, brain) {
   // With the list done, a sixth ability.
   const listDone = shoppingList(hero, brain).every((key) => ownsItem(hero, key));
   if (listDone && BOOKS.paragon.cost <= budgetStart - spent && buyBook(game, 'paragon') === null) bought.push('paragon');
+  // And then tonics, for as long as the gold lasts.
+  if (listDone && hero.paragon && !game.draft) {
+    for (let gold = hero.gold; bookCost(hero, 'tonic') <= budgetStart - spent && buyBook(game, 'tonic') === null; gold = hero.gold) {
+      spent += gold - hero.gold;
+      bought.push('tonic');
+    }
+  }
   return bought;
 }
 
 // ---- Books ----
 
-// A torn page right away (it takes a random one anyway); a retraining book on the ability it wanted the least.
+// A retraining book on the ability it wanted the least.
 function aiUseBooks(game, brain) {
-  const books = bookStash(game.hero);
-  if (books.page) return useBook(game, 'page');
-  if (!books.retrain) return 'none';
+  if (!bookStash(game.hero).retrain) return 'none';
   let worst = 0;
   game.hero.abilities.forEach((ability, index) => {
     if ((brain.scores[ability.key] || 0) < (brain.scores[game.hero.abilities[worst].key] || 0)) worst = index;
@@ -273,9 +376,15 @@ function bestCluster(game, reach, radius) {
 function castDecision(game, ability) {
   const hero = game.hero;
   const info = AI_ABILITY_INFO[ability.key] || { tags: [] };
+  if (info.heroesOnly && !enemiesAround(game, hero, Infinity).some((enemy) => enemy.kind === 'hero')) return null;
+  // A way out is kept for when it is needed: hurt and with somebody on top.
+  if (info.escape) {
+    const point = hero.hp < hero.stats.maxHp * AI_ESCAPE.health ? kitePoint(game, AI_ESCAPE.step) : null;
+    return point ? { target: { x: point.x, y: point.y } } : null;
+  }
   const alive = creepsAlive(game) || enemiesAround(game, hero, Infinity).length;
   // Areas wait for a group: two enemies, or three for an ultimate (fewer if that is all there is).
-  const crowd = Math.min(ability.def.ult ? 3 : 2, alive);
+  const crowd = info.single ? 1 : Math.min(ability.def.ult ? 3 : 2, alive);
   const range = abilityCastRange(ability);
   const cast = ability.def.cast;
   if (cast === 'unit') {
@@ -303,11 +412,13 @@ function aiUseItems(game) {
   const near = enemiesAround(game, hero, 500).length;
   const nearest = nearestEnemy(game.sim, hero, Infinity);
   const fighting = nearest && inAttackRange(hero, nearest);
-  equippedItems(hero).forEach((item, slot) => {
+  placeItems(hero);
+  equippedItems(hero).forEach((item) => {
     if (itemProblem(hero, item)) return;
     const use = {
       black_king_bar: hp < 0.5 && near >= 3,
       satanic: hp < 0.4 && near >= 1,
+      bloodstone: hp < 0.5 && near >= 1,
       mask_of_madness: hp > 0.5 && fighting,
       phase_boots: nearest && distance(hero, nearest) > 500,
       essence_ring: hp < 0.5 && near >= 1,
@@ -317,8 +428,10 @@ function aiUseItems(game) {
       flayers_bota: fighting,
       fallen_sky: near >= 2 || (nearest && distance(hero, nearest) > 500 && distance(hero, nearest) < FALLEN_SKY_RANGE),
       minotaur_horn: hp < 0.5 && near >= 1,
+      own_muzzle: near >= (game.phase === 'duel' ? 1 : 3),
+      own_bolas: near >= 1,
     }[item.key];
-    if (use) useItem(game.sim, hero, item.neutral ? NEUTRAL_SLOT : slot);
+    if (use) useItem(game.sim, hero, item.neutral ? NEUTRAL_SLOT : item.slot);
   });
 }
 
@@ -348,17 +461,75 @@ function aiPickNeutral(game, brain) {
   return pickNeutral(game, best);
 }
 
+// A ranged mage does not stand next to what hits it: while its spells recharge it steps away from melee enemies.
+const AI_ESCAPE = { health: 0.5, step: 800 };
+const AI_KITE = { danger: 380, step: 300, directions: 16 };
+
+// Where to step: of the points around it, the one that ends up farthest from the closest melee enemy. Null if safe.
+function kitePoint(game, step = AI_KITE.step) {
+  const hero = game.hero;
+  const threats = enemiesAround(game, hero, 1200).filter((enemy) => !isRanged(enemy));
+  const gap = (point) => Math.min(...threats.map((enemy) => distance(point, enemy)));
+  if (!threats.length || gap(hero) > AI_KITE.danger) return null;
+  let best = null;
+  for (let i = 0; i < AI_KITE.directions; i++) {
+    const angle = i * Math.PI * 2 / AI_KITE.directions;
+    const x = hero.x + Math.cos(angle) * step;
+    const y = hero.y + Math.sin(angle) * step;
+    // A point past the wall would leave it pushing against it.
+    if (x < hero.radius || y < hero.radius || x > ARENA.width - hero.radius || y > ARENA.height - hero.radius) continue;
+    const room = gap({ x, y });
+    if (!best || room > best.room) best = { x, y, room };
+  }
+  return best;
+}
+
+// How often it notices a circle on the ground in time: like a decent player, not like a machine.
+const AI_DODGE = 0.75;
+
+// Walks out of what is about to fall on it. True while it is busy with that.
+function aiDodge(game, brain) {
+  const hero = game.hero;
+  const zone = dangerAt(game.sim, hero);
+  if (zone && brain.danger !== zone) {
+    brain.danger = zone;
+    brain.dodges = game.sim.rng() < AI_DODGE;
+  }
+  if (zone && brain.dodges && !hero.flags.rooted) {
+    const point = wayOut(game.sim, hero, zone);
+    if (point) {
+      orderMove(hero, point.x, point.y);
+      brain.leaving = true;
+      return true;
+    }
+  }
+  if (brain.leaving && hero.order.type === 'move') orderStop(hero);
+  brain.leaving = false;
+  return false;
+}
+
 // One decision of the fight: walk to the wave, cast what is worth casting, use items.
 function aiFight(game, brain) {
   const hero = game.hero;
   if (hero.dead || hero.order.type === 'cast' || hero.channel) return;
   aiUseItems(game);
+  if (aiDodge(game, brain)) return;
   for (let index = 0; index < hero.abilities.length; index++) {
     const ability = hero.abilities[index];
     if (castProblem(hero, ability)) continue;
     const decision = castDecision(game, ability);
     if (decision && !orderCast(hero, index, decision.target)) return;
   }
+  // Whoever lives off spells keeps its distance between shots.
+  // With its attack ready (or on its way) it hits first and steps back after, so it never runs forever.
+  if (brain.style !== 'fighter' && isRanged(hero) && !hero.flags.rooted && !hero.windup && hero.attackCooldown > 0) {
+    const point = kitePoint(game);
+    if (point) {
+      orderMove(hero, point.x, point.y);
+      return;
+    }
+  }
+  if (brain.style !== 'fighter' && hero.order.type === 'move' && !hero.windup) orderStop(hero);
   // Idle heroes only see enemies close by: walk towards the wave.
   if (hero.order.type === 'idle' && !nearestEnemy(game.sim, hero, hero.acquireRange)) {
     const target = nearestEnemy(game.sim, hero, Infinity);
@@ -373,10 +544,15 @@ function duelStrength(player) {
   return playerValue(player) + player.game.hero.level * 300 + (player.duelsWon || 0) * 200;
 }
 
+// What each answer to the other one's build is worth.
+const ANSWER_WEIGHT = 0.12;
+
 // Chance that side 'a' wins, as a computer player estimates it.
 function duelOdds(duel) {
-  const a = duelStrength(duel.a);
-  return a / (a + duelStrength(duel.b));
+  const heroes = [duel.a.game.hero, duel.b.game.hero];
+  const a = duelStrength(duel.a) * (1 + ANSWER_WEIGHT * answersTo(heroes[0], heroes[1]).length);
+  const b = duelStrength(duel.b) * (1 + ANSWER_WEIGHT * answersTo(heroes[1], heroes[0]).length);
+  return a / (a + b);
 }
 
 // How much of the most it may bet each personality risks: the saver kept its gold for this.

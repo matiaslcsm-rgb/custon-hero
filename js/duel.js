@@ -22,7 +22,7 @@ const BET = {
   maxPayout: 5, // and never more than 5 times the stake
 };
 const DUEL_PRIZE = { base: 100, perRound: 50 };
-// The final stretch: with this many players or fewer, losing a duel costs an Aegis, or a curse mark without one.
+// The final stretch: with this many players or fewer, losing a duel costs an Aegis, or the match without one.
 const FINAL_STRETCH = 3;
 
 function duelRoundFor(match) {
@@ -111,6 +111,7 @@ function enterDuel(duelSim, game, team, x) {
   game.sim.units = game.sim.units.filter((unit) => unit !== hero);
   moveHero(hero, duelSim, duelSim.nextId++, team, x, ARENA.height / 2);
   hero.facing = team === HERO_TEAM ? 0 : Math.PI;
+  hero.giftUsed = false;
   game.sim = duelSim;
   game.round++;
   game.roundTime = 0;
@@ -121,6 +122,7 @@ function leaveDuel(game) {
   const home = game.arena;
   game.sim.units = game.sim.units.filter((unit) => unit !== game.hero);
   game.sim = home.sim;
+  game.hero.duelTraits = null;
   moveHero(game.hero, home.sim, home.id, home.team, home.x, home.y);
   game.arena = null;
 }
@@ -130,6 +132,8 @@ function startDuel(match) {
   duel.state = 'fighting';
   // Who looked like the favourite when it started, for the bench.
   duel.oddsA = duelOdds(duel);
+  // What each one relies on: the other one may be its hunter.
+  for (const player of [duel.a, duel.b]) player.game.hero.duelTraits = traitsOf(player.game.hero);
   duel.sim = createSim(Math.floor(match.rng() * 1e9));
   enterDuel(duel.sim, duel.a.game, HERO_TEAM, ARENA.width / 2 - DUEL_GAP / 2);
   enterDuel(duel.sim, duel.b.game, CREEP_TEAM, ARENA.width / 2 + DUEL_GAP / 2);
@@ -188,17 +192,11 @@ function duelPrize(round) {
   return DUEL_PRIZE.base + DUEL_PRIZE.perRound * round;
 }
 
-// Final stretch: an Aegis, or a curse mark if none is left (at most CURSE.max). With no Aegis and every mark,
-// losing knocks you out (user decision, 2026-11-11), so the last two cannot duel forever. Returns what it cost.
+// Final stretch: losing costs an Aegis, and without one you are out. Returns what it cost ('aegis' | 'out').
 function punishLoser(hero) {
-  if (hero.aegis > 0) {
-    hero.aegis--;
-    return 'aegis';
-  }
-  if (hero.curses >= CURSE.max) return 'out';
-  hero.curses++;
-  refreshPassives(hero);
-  return 'curse';
+  if (hero.aegis <= 0) return 'out';
+  hero.aegis--;
+  return 'aegis';
 }
 
 function finishDuel(match, winnerSide) {

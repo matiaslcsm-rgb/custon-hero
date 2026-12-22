@@ -6,8 +6,8 @@
 const PREP_TIME = 15;
 const HERO_TEAM = 0;
 const CREEP_TEAM = 1;
-// The mod's draft: 5 abilities, two before round 1 and one more before rounds 3, 6 and 9.
-const DRAFT_ROUNDS = [1, 1, 3, 6, 9];
+// 5 abilities, two before round 1 and one more before rounds 2, 4 and 6: the kit is whole by the first boss.
+const DRAFT_ROUNDS = [1, 1, 2, 4, 6];
 // Decision D2 (docs/PLAN.md): 8 options while there are fewer than 150 abilities, 16 after, as the mod did over time.
 const DRAFT_OPTIONS_FEW = 8;
 const DRAFT_OPTIONS_MANY = 16;
@@ -24,18 +24,17 @@ const GOLD = {
   bountyGrowth: 0.04,
 };
 
-// Decision D5, provisional. The mod's creeps grow fast until round 10 and slower after 20 (history, 28 Feb 2020);
-// here: three stretches, the last one without a ceiling. From round 60 they also resist magic (history, 21 Feb 2020).
-const CREEP_GROWTH = { early: 0.2, middle: 0.15, lateRate: 1.05, magicResistFrom: 60, magicResist: 30 };
-// Waves: a few kinds of creep per round, more creeps as rounds go by, and a heavy wave every 5 rounds.
-const WAVE = { baseCount: 5, perRounds: 6, maxCount: 12, heavyEvery: 5, seed: 1009 };
+// Our rhythm: a match of about 30 rounds (half an hour) in stages of 6, each closed by a boss. The creeps grow in
+// three stretches, the last one without a ceiling: that is what ends the match. Tuned with the bench.
+const CREEP_GROWTH = { early: 0.2, middle: 0.52, middleFrom: 6, lateFrom: 14, lateRate: 1.16 };
+// Waves: a few kinds of creep per round, more creeps as rounds go by, and a heavy wave halfway through each stage.
+const WAVE = { baseCount: 5, perRounds: 4, maxCount: 12, heavyEvery: 3, seed: 1009 };
 // After this long, the creeps of a wave enrage: faster, harder hitting, and nothing can slow or stop them (mod).
 const ENRAGE = { after: 50, moveSpeedPct: 50, attackSpeed: 100, damagePct: 50 };
 
-// Decision D9: Roshan every 10 rounds (10, 20, 30...), alone instead of the wave, stronger each time. It grows
-// angrier the longer the fight goes, resists magic (fighters kill it more easily than mages, as in the mod) and
-// drops an Aegis. Its numbers are provisional (D5), tuned with the bench.
-const ROSHAN_EVERY = 10;
+// Decision D9: a boss every 6 rounds (the mod: 10), alone instead of the wave, a different one each stage
+// (js/bosses.js). It grows angrier the longer the fight goes and drops an extra life. Tuned with the bench.
+const ROSHAN_EVERY = 6;
 
 function isRoshanRound(round) {
   return round > 0 && round % ROSHAN_EVERY === 0;
@@ -45,12 +44,18 @@ function creepType(key) {
   return DB.waves.types[key];
 }
 
-// How much stronger the creeps are in a round than in round 1.
+// How much stronger the creeps of this game are now than in round 1. A mode can climb a gentler slope (see run.js).
+function growthNow(game) {
+  return 1 + (creepGrowth(game.round) - 1) * (game.slope || 1);
+}
+
+// The slope itself, in three stretches.
 function creepGrowth(round) {
-  if (round <= 10) return 1 + CREEP_GROWTH.early * (round - 1);
-  const at10 = 1 + CREEP_GROWTH.early * 9;
-  if (round <= 20) return at10 + CREEP_GROWTH.middle * (round - 10);
-  return (at10 + CREEP_GROWTH.middle * 10) * Math.pow(CREEP_GROWTH.lateRate, round - 20);
+  const { early, middle, middleFrom, lateFrom, lateRate } = CREEP_GROWTH;
+  if (round <= middleFrom) return 1 + early * (round - 1);
+  const atMiddle = 1 + early * (middleFrom - 1);
+  if (round <= lateFrom) return atMiddle + middle * (round - middleFrom);
+  return (atMiddle + middle * (lateFrom - middleFrom)) * Math.pow(lateRate, round - lateFrom);
 }
 
 function creepBounty(type, round) {
@@ -60,34 +65,23 @@ function creepBounty(type, round) {
 // with a short advantage. The mod does not say how big; the size is the user's decision (docs/PLAN.md).
 const AEGIS_START = 2;
 const AEGIS_ADVANTAGE = { duration: 5, damageTakenPct: -50, damageDealtPct: 50 };
-// Decision D8: curse marks of 7% (more damage taken, less damage dealt, less gold), at most 3.
-const CURSE = { pct: 7, max: 3 };
-
-function curseStats() {
-  return { damageTakenPct: CURSE.pct, damageDealtPct: -CURSE.pct };
-}
-
-function goldFactor(hero) {
-  return 1 - CURSE.pct * (hero.curses || 0) / 100;
-}
-
 // Gold that comes in, with a note of where it came from for the closing screen.
 function earn(game, amount, source) {
+  // A stronger or weaker rival (RIVALS in js/match.js).
+  if (game.goldFactor && (source === 'rounds' || source === 'creeps')) amount = Math.round(amount * game.goldFactor);
   game.hero.gold += amount;
   game.income[source] += amount;
 }
 
-function creepStats(type, round) {
-  // A boss grows like the creeps and, on top, a bit more each time it comes back.
-  const growth = creepGrowth(round) * (type.bossGrowth ? 1 + type.bossGrowth * (Math.floor(round / ROSHAN_EVERY) - 1) : 1);
-  const lateResist = round >= CREEP_GROWTH.magicResistFrom ? CREEP_GROWTH.magicResist : 0;
+function creepStats(type, round, slope) {
+  const growth = growthNow({ round, slope });
   return Object.assign({
     maxHp: Math.round(type.maxHp * growth),
     hpRegen: 0,
     maxMana: 0,
     manaRegen: 0,
     armor: type.armor,
-    magicResist: Math.min(90, (type.magicResist || 0) + lateResist),
+    magicResist: type.magicResist || 0,
     damageMin: type.damageMin * growth,
     damageMax: type.damageMax * growth,
     attackSpeed: 100,
@@ -101,15 +95,18 @@ function creepStats(type, round) {
 
 // The wave of a round: [{ key, count }]. Fixed for each round number, so every arena gets the same one
 // (in the mod the waves are the same for everyone and announced in advance).
-function waveForRound(round) {
-  if (isRoshanRound(round)) return [{ key: 'roshan', count: 1 }];
+// kind: 'light' or 'heavy' to force it (the Expedition's paths); left out, heavy every few rounds.
+function waveForRound(round, kind) {
+  if (isRoshanRound(round)) return [{ key: bossForRound(round), count: 1 }];
   const rng = makeRng(WAVE.seed + round);
   const open = (heavy) => Object.keys(DB.waves.types)
-    .filter((key) => !creepType(key).boss && Boolean(creepType(key).heavy) === heavy && creepType(key).from <= round);
+    .filter((key) => !creepType(key).boss && !creepType(key).called && Boolean(creepType(key).heavy) === heavy && creepType(key).from <= round);
   const light = open(false);
-  if (round % WAVE.heavyEvery === 0 && open(true).length) {
+  const wantHeavy = kind ? kind === 'heavy' : round % WAVE.heavyEvery === 0;
+  if (wantHeavy) {
     // A heavy wave: a few big ones and a couple of small ones.
-    const heavy = open(true);
+    // Before the first heavy creep's round (an early path), the lightest of them.
+    const heavy = open(true).length ? open(true) : ['golem'];
     return [
       { key: heavy[Math.floor(rng() * heavy.length)], count: Math.min(4, 2 + Math.floor(round / 20)) },
       { key: light[Math.floor(rng() * light.length)], count: 2 },
@@ -138,9 +135,9 @@ function createGame(heroData, seed) {
   const hero = addHero(sim, heroData, 1, HERO_TEAM, ARENA.width / 2, ARENA.height * 0.6);
   hero.gold = GOLD.start;
   hero.aegis = AEGIS_START;
-  hero.curses = 0;
-  hero.books = { retrain: 0, page: 0 };
+  hero.books = { retrain: 0 };
   hero.paragon = false;
+  giveGift(hero);
   const income = { creeps: 0, rounds: 0, duels: 0, bets: 0 };
   return { sim, hero, income, round: 0, phase: 'prep', timer: PREP_TIME, roundTime: 0, picks: 0, draft: null };
 }
@@ -159,7 +156,7 @@ function bountyAlive(game) {
 
 // The shop opens between rounds, like in the mod.
 function shopOpen(game) {
-  return game.phase === 'prep' && !game.draft && !game.neutralOffer;
+  return game.phase === 'prep' && !game.draft && !game.neutralOffer && !runWaits(game);
 }
 
 function buyFromShop(game, key) {
@@ -246,10 +243,23 @@ const CREEP_TRAITS = {
     cooldown: 0,
     def: {
       onDeath(c) {
-        const damage = type.explode.damage * creepGrowth(round);
+        const damage = type.explode.damage * c.caster.growth;
         fxRing(c, c.caster, type.explode.radius, '#f28c38');
         for (const enemy of enemiesNear(c.sim, c.caster.team, c.caster, type.explode.radius)) {
           applyDamage(c.sim, c.caster, enemy, damage, 'magical');
+        }
+      },
+    },
+  }),
+  // Leaves smaller ones where it falls; they pay nothing.
+  split: (type, round, game) => ({
+    key: 'creep_split',
+    cooldown: 0,
+    def: {
+      onDeath(c) {
+        for (let i = 0; i < type.split.count; i++) {
+          const small = addCreep(game, type.split.kind, c.caster.x + (i % 2 ? 30 : -30), c.caster.y);
+          Object.assign(small, { minion: true, bounty: 0 });
         }
       },
     },
@@ -261,6 +271,7 @@ const CREEP_TRAITS = {
     cooldown: 0,
     def: {
       onDeath(c) {
+        for (const helper of c.sim.units.filter((unit) => unit.minion && !unit.dead)) applyDamage(c.sim, null, helper, Infinity, 'pure');
         const hero = c.sim.units.find((unit) => unit.kind === 'hero' && unit.team === HERO_TEAM);
         if (!hero) return;
         if ((hero.aegis || 0) >= AEGIS_START) {
@@ -269,7 +280,7 @@ const CREEP_TRAITS = {
           return;
         }
         hero.aegis = (hero.aegis || 0) + 1;
-        pushEvent(c.sim, { type: 'text', x: c.caster.x, y: c.caster.y, text: `¡${c.caster.name} soltó un Aegis!` });
+        pushEvent(c.sim, { type: 'text', x: c.caster.x, y: c.caster.y, text: `¡${c.caster.name} soltó una vida extra!` });
       },
     },
   }),
@@ -307,15 +318,17 @@ function addCreep(game, key, x, y) {
     y,
     facing: Math.PI / 2,
     bounty: creepBounty(type, game.round),
-    items: Object.keys(CREEP_TRAITS).filter((trait) => type[trait]).map((trait) => CREEP_TRAITS[trait](type, game.round)),
-    stats: creepStats(type, game.round),
+    items: Object.keys(CREEP_TRAITS).filter((trait) => type[trait]).map((trait) => CREEP_TRAITS[trait](type, game.round, game)),
+    stats: creepStats(type, game.round, game.slope),
   });
+  unit.growth = growthNow(game);
   if (type.rage) addRage(game, unit, type.rage);
+  if (type.powers) addPowers(game, unit, type.powers);
   return unit;
 }
 
 function spawnWave(game) {
-  const wave = waveForRound(game.round);
+  const wave = game.run ? runWave(game, game.round) : waveForRound(game.round);
   const total = wave.reduce((sum, entry) => sum + entry.count, 0);
   let index = 0;
   for (const entry of wave) {
@@ -346,13 +359,14 @@ function startRound(game) {
   game.round++;
   game.roundTime = 0;
   game.phase = 'fight';
+  game.hero.giftUsed = false;
   spawnWave(game);
 }
 
 // The mod gives one level per round; the hero comes back at full health for the next one.
 function endRound(game) {
   const base = game.payRound ? game.payRound(game) : roundGold(game.round, game.roundTime);
-  const gold = Math.round(base * goldFactor(game.hero));
+  const gold = Math.round(base);
   earn(game, gold, 'rounds');
   pushEvent(game.sim, { type: 'text', x: game.hero.x, y: game.hero.y, text: `+${gold} de oro` });
   setHeroLevel(game.hero, game.hero.level + 1);
@@ -376,7 +390,7 @@ function reviveWithAegis(game) {
     duration: AEGIS_ADVANTAGE.duration,
     stats: { damageTakenPct: AEGIS_ADVANTAGE.damageTakenPct, damageDealtPct: AEGIS_ADVANTAGE.damageDealtPct },
   });
-  pushEvent(game.sim, { type: 'text', x: hero.x, y: hero.y, text: `¡Aegis! Te quedan ${hero.aegis}` });
+  pushEvent(game.sim, { type: 'text', x: hero.x, y: hero.y, text: `¡Volviste! Vidas extra: ${hero.aegis}` });
 }
 
 // One arena on its own, with its own clock between rounds (a solo game, and the tests).
@@ -398,7 +412,7 @@ function stepArena(game, dt) {
   if (game.phase === 'lost') return;
   const bounty = bountyAlive(game);
   stepSim(game.sim, dt);
-  const bountyEarned = Math.round((bounty - bountyAlive(game)) * goldFactor(game.hero));
+  const bountyEarned = Math.round(bounty - bountyAlive(game));
   if (bountyEarned) earn(game, bountyEarned, 'creeps');
   if (game.phase !== 'fight') return;
   game.roundTime += dt;

@@ -4,24 +4,23 @@
 // their own stash until you use them, between rounds. No DOM here.
 
 // The mod's books and prices (docs/REFERENCIA-CHC.md, "Libros"). Omniscient Book, Book of Summoner and the
-// attribute tomes are left out: their price was not found.
+// attribute tomes are left out: their price was not found (our tonic takes the tomes' place).
 const BOOKS = {
   // Choose one of your abilities; it goes and you choose another one from a new list.
   retrain: { name: 'Reentrenamiento', cost: 2900, text: 'Elegís una de tus habilidades y la cambiás por otra de una lista nueva.' },
-  // A random ability of yours goes and you choose another one.
-  page: { name: 'Página rota', cost: 1200, text: 'Te saca una habilidad al azar y elegís otra de una lista nueva.' },
   // A sixth ability, once per match.
-  paragon: { name: 'Libro Parangón', cost: 13000, text: 'Suma una sexta habilidad. Una sola vez por partida.' },
+  paragon: { name: 'Libro Mayor', cost: 9000, text: 'Suma una sexta habilidad. Una sola vez por partida.' },
+  // Our rule: something to spend on once the items are done, for good and without a limit (the bench ended its
+  // matches with 10.900 unspent). It is the mod's attribute tomes made one, with a price that climbs.
+  tonic: { name: 'Tónico', cost: 1200, step: 300, attrs: 6, text: '+6 a la Fuerza, la Agilidad y la Inteligencia, para siempre. No ocupa lugar.' },
 };
 const BOOK_KINDS = Object.keys(BOOKS);
 
-// The free books for whoever goes last: after rounds 10, 20, 30 and 40, by value (gold plus items), the last two
-// get a book and a torn page and the one before them a page (the mod's official note; user's decision 2026-11-17).
-const FREE_BOOK_ROUNDS = [10, 20, 30, 40];
-const FREE_BOOKS = [['retrain', 'page'], ['retrain', 'page'], ['page']];
+// Our rule: after each boss, the last two by value (gold plus items) get a free book, to rebuild their kit.
+const FREE_BOOK_PLAYERS = 2;
 
 function bookStash(hero) {
-  if (!hero.books) hero.books = { retrain: 0, page: 0 };
+  if (!hero.books) hero.books = { retrain: 0 };
   return hero.books;
 }
 
@@ -29,22 +28,36 @@ function giveBook(hero, kind) {
   bookStash(hero)[kind]++;
 }
 
+function bookCost(hero, kind) {
+  const book = BOOKS[kind];
+  return book.cost + (book.step || 0) * (hero.tonics || 0);
+}
+
+// What the tonics drunk so far give (see refreshPassives).
+function tonicStats(hero) {
+  const points = BOOKS.tonic.attrs * (hero.tonics || 0);
+  return { str: points, agi: points, int: points };
+}
+
 // Why a book cannot be bought right now ('closed' | 'gold' | 'paragon'), or null if it can.
 function bookBuyProblem(game, kind) {
   if (!shopOpen(game)) return 'closed';
   if (kind === 'paragon' && (game.hero.paragon || game.picks < DRAFT_ROUNDS.length)) return 'paragon';
-  if (game.hero.gold < BOOKS[kind].cost) return 'gold';
+  if (game.hero.gold < bookCost(game.hero, kind)) return 'gold';
   return null;
 }
 
-// The Paragon Book is read on the spot; the others go to the stash.
+// The Paragon Book is read and the tonic drunk on the spot; the retraining book goes to the stash.
 function buyBook(game, kind) {
   const problem = bookBuyProblem(game, kind);
   if (problem) return problem;
-  game.hero.gold -= BOOKS[kind].cost;
+  game.hero.gold -= bookCost(game.hero, kind);
   if (kind === 'paragon') {
     game.hero.paragon = true;
     openDraft(game, { book: 'paragon' });
+  } else if (kind === 'tonic') {
+    game.hero.tonics = (game.hero.tonics || 0) + 1;
+    refreshInventory(game.hero);
   } else {
     giveBook(game.hero, kind);
   }
@@ -59,15 +72,14 @@ function bookUseProblem(game, kind) {
   return null;
 }
 
-// kind 'retrain' needs the index of the ability to swap; a torn page picks one at random.
+// index: the ability to swap.
 function useBook(game, kind, index) {
   const problem = bookUseProblem(game, kind);
   if (problem) return problem;
   const abilities = game.hero.abilities;
-  // An ability an upgrade gives (Unrefined Fireblast) comes with the item, not from the draft: it cannot be swapped.
-  const own = abilities.map((ability, i) => i).filter((i) => !abilities[i].def.granted);
-  const replace = kind === 'page' ? own[Math.floor(game.sim.rng() * own.length)] : index;
+  const replace = index;
   if (!abilities[replace]) return 'empty';
+  // An ability an upgrade gives (the scepter's) comes with the item, not from the draft.
   if (abilities[replace].def.granted) return 'granted';
   bookStash(game.hero)[kind]--;
   openDraft(game, { book: kind, replace });
@@ -95,23 +107,12 @@ function swapAbility(hero, index, key) {
   refreshPassives(hero);
 }
 
-// After rounds 10, 20, 30 and 40 the players at the bottom get free books. Returns who got what.
+// After a boss the players at the bottom get a free book. Returns who.
 function giveFreeBooks(match) {
-  if (!FREE_BOOK_ROUNDS.includes(match.round)) return [];
+  if (!isRoshanRound(match.round)) return [];
   const bottom = playersAlive(match).sort((a, b) => playerValue(a) - playerValue(b));
-  const given = [];
-  FREE_BOOKS.forEach((kinds, i) => {
-    const player = bottom[i];
-    // Never the leader: with 3 players or fewer, the one on top gets nothing.
-    if (!player || i >= bottom.length - 1) return;
-    for (const kind of kinds) giveBook(player.game.hero, kind);
-    given.push({ player, kinds });
-  });
-  return given;
-}
-
-// "un libro y una página", for the announcements.
-function booksText(kinds) {
-  const words = kinds.map((kind) => (kind === 'page' ? 'una página rota' : 'un libro'));
-  return words.length > 1 ? `${words.slice(0, -1).join(', ')} y ${words[words.length - 1]}` : words[0];
+  // Never the leader.
+  const helped = bottom.slice(0, Math.min(FREE_BOOK_PLAYERS, bottom.length - 1));
+  for (const player of helped) giveBook(player.game.hero, 'retrain');
+  return helped;
 }

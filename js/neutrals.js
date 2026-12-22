@@ -1,12 +1,10 @@
 'use strict';
 
-// Neutral items: one slot of their own, cannot be sold, a new one replaces the old. After rounds 10, 20, 30 and 40
-// every player still in gets to choose one of the next tier, and the fifth tier after round 50 (as in Clash; user's
-// decision 2026-11-17). Numbers come from data/dota/items.json; what each one does is in NEUTRAL_DEFS. No DOM here.
+// Neutral items: one slot of their own, cannot be sold, a new one replaces the old. After each boss
+// (rounds 6, 12, 18, 24 and 30) every player still in gets to choose one of the next tier. Numbers come from data/dota/items.json; what each one does is in NEUTRAL_DEFS. No DOM here.
 
-const NEUTRAL_ROUNDS = { 10: 1, 20: 2, 30: 3, 40: 4, 50: 5 };
+const NEUTRAL_ROUNDS = { 6: 1, 12: 2, 18: 3, 24: 4, 30: 5 };
 const NEUTRAL_OPTIONS = 3;
-const NEUTRAL_HOTKEY = 'g';
 
 // Hits that splash or zap land on these, besides the target.
 function othersNear(c, point, radius, skip) {
@@ -25,9 +23,9 @@ function itemReady(c) {
 const NEUTRAL_DEFS = {
   // ---- Tier 1 ----
   chipped_vest: {
-    text: 'Cuando te pegan, devolvés 30 de daño a los héroes y 15 a los creeps.',
+    text: 'Cuando te pegan, devolvés 30 de daño a los héroes y 15 a los bichos.',
     onAttacked(c, attacker) {
-      applyDamage(c.sim, c.caster, attacker, c.v(attacker.kind === 'hero' ? 'damage_return_hero' : 'damage_return_creep'), 'physical');
+      applyDamage(c.sim, c.caster, attacker, c.v(attacker.kind === 'hero' ? 'damage_return_hero' : 'damage_return_creep'), 'physical', c.ability.key);
     },
   },
   possessed_mask: {
@@ -58,7 +56,7 @@ const NEUTRAL_DEFS = {
     text: 'Cuando te pegan, contraatacás con el 80% de tu golpe (cada 5 s).',
     onAttacked(c, attacker) {
       if (attacker.dead || !inAttackRange(c.caster, attacker) || !itemReady(c)) return;
-      applyDamage(c.sim, c.caster, attacker, attackDamageOf(c.caster) * c.v('counter_damage') / 100, 'physical');
+      applyDamage(c.sim, c.caster, attacker, attackDamageOf(c.caster) * c.v('counter_damage') / 100, 'physical', c.ability.key);
       fxLine(c, c.caster, attacker, '#b8c0d0');
     },
   },
@@ -87,7 +85,7 @@ const NEUTRAL_DEFS = {
       c.item.burnTimer = (c.item.burnTimer || 0) + dt;
       if (c.item.burnTimer < CLOAK_TICK) return;
       c.item.burnTimer -= CLOAK_TICK;
-      for (const enemy of enemiesOf(c, c.caster, c.v('radius'))) applyDamage(c.sim, c.caster, enemy, c.v('damage') * CLOAK_TICK, 'magical');
+      for (const enemy of enemiesOf(c, c.caster, c.v('radius'))) applyDamage(c.sim, c.caster, enemy, c.v('damage') * CLOAK_TICK, 'magical', c.ability.key);
     },
   },
   stormcrafter: {
@@ -99,7 +97,7 @@ const NEUTRAL_DEFS = {
       if (!targets.length || !itemReady(c)) return;
       for (const target of targets) {
         fxLine(c, c.caster, target, '#6aa8f0');
-        applyDamage(c.sim, c.caster, target, c.v('damage'), 'magical');
+        applyDamage(c.sim, c.caster, target, c.v('damage'), 'magical', c.ability.key);
         status(c, target, 'zap', c.v('slow_duration'), slowStats(c.v('slow')));
       }
     },
@@ -112,10 +110,10 @@ const NEUTRAL_DEFS = {
     onAttackLanded(c, target, attack, dealt) {
       if (!attack.gunpowder) return;
       const extra = c.v('bonus_damage');
-      applyDamage(c.sim, c.caster, target, extra, 'magical');
+      applyDamage(c.sim, c.caster, target, extra, 'magical', c.ability.key);
       fxRing(c, target, c.v('splash_radius'), '#f28c38');
       for (const other of othersNear(c, target, c.v('splash_radius'), target)) {
-        applyDamage(c.sim, c.caster, other, (dealt + extra) * c.v('splash_pct') / 100, 'magical');
+        applyDamage(c.sim, c.caster, other, (dealt + extra) * c.v('splash_pct') / 100, 'magical', c.ability.key);
       }
     },
   },
@@ -124,7 +122,7 @@ const NEUTRAL_DEFS = {
     onAttackLanded(c, target) {
       if (target.dead || c.item.cooldown > 0 || c.sim.rng() * 100 >= c.v('proc_chance')) return;
       itemReady(c);
-      applyDamage(c.sim, c.caster, target, target.hp * c.v('hp_dmg') / 100, 'physical');
+      applyDamage(c.sim, c.caster, target, target.hp * c.v('hp_dmg') / 100, 'physical', c.ability.key);
     },
   },
   // ---- Tier 4 ----
@@ -161,7 +159,7 @@ const NEUTRAL_DEFS = {
       const targets = enemiesOf(c, c.caster, c.v('radius')).slice(0, c.v('target_count'));
       for (const target of targets) {
         fxLine(c, c.caster, target, '#b8c0d0');
-        applyDamage(c.sim, c.caster, target, c.v('projectile_damage'), 'physical');
+        applyDamage(c.sim, c.caster, target, c.v('projectile_damage'), 'physical', c.ability.key);
         status(c, target, 'rattled', c.v('slow_duration'), slowStats(c.v('slow')));
       }
     },
@@ -190,7 +188,7 @@ const NEUTRAL_DEFS = {
       knockUnit(c.caster, point.x, point.y, c.v('land_time'), () => {
         fxRing(c, point, c.v('impact_radius'), '#f28c38');
         for (const enemy of enemiesOf(c, point, c.v('impact_radius'))) {
-          applyDamage(c.sim, c.caster, enemy, c.v('impact_damage_units'), 'magical');
+          applyDamage(c.sim, c.caster, enemy, c.v('impact_damage_units'), 'magical', c.ability.key);
           stun(c, enemy, c.v('stun_duration'));
           status(c, enemy, 'burn', c.v('burn_duration'), { tick: dot(c, c.v('burn_dps_units')) });
         }

@@ -1,0 +1,14 @@
+{
+  "about": "Our own items, made to stop a kind of build (js/counters.js says which). Same shape as the items of the Dota data, so the shop, the recipes and the AI treat them the same.",
+  "items": {
+    "own_thorns": { "dname": "Coraza de Cardo", "cost": 2200, "components": ["chainmail", "broadsword"], "attrib": [{ "key": "bonus_armor", "value": "6" }, { "key": "bonus_damage", "value": "15" }, { "key": "back", "value": "25" }, { "key": "back_flat", "value": "15" }] },
+    "own_salt": { "dname": "Facón Salado", "cost": 2100, "components": ["blades_of_attack", "broadsword"], "attrib": [{ "key": "bonus_damage", "value": "24" }, { "key": "bonus_intellect", "value": "8" }, { "key": "cut", "value": "65" }, { "key": "duration", "value": "3" }] },
+    "own_eye": { "dname": "Ojo de Carancho", "cost": 2200, "components": ["gloves", "broadsword"], "attrib": [{ "key": "bonus_damage", "value": "20" }, { "key": "bonus_attack_speed", "value": "20" }, { "key": "extra", "value": "20" }] },
+    "own_bones": { "dname": "Rompehuesos", "cost": 3000, "components": ["mithril_hammer", "belt_of_strength"], "attrib": [{ "key": "bonus_damage", "value": "24" }, { "key": "bonus_strength", "value": "8" }, { "key": "share", "value": "2.5" }, { "key": "share_boss", "value": "0.6" }] },
+    "own_file": { "dname": "Lima de Acero", "cost": 2500, "components": ["claymore", "blades_of_attack"], "attrib": [{ "key": "bonus_damage", "value": "30" }, { "key": "armor_cut", "value": "2.5" }, { "key": "stacks", "value": "4" }, { "key": "duration", "value": "5" }] },
+    "own_muzzle": { "dname": "Bozal", "cost": 2300, "cd": 24, "mc": 75, "components": ["staff_of_wizardry", "robe"], "attrib": [{ "key": "bonus_intellect", "value": "16" }, { "key": "bonus_mana_regen", "value": "2" }, { "key": "radius", "value": "700" }, { "key": "duration", "value": "3.5" }] },
+    "own_poncho": { "dname": "Poncho de Lana", "cost": 2300, "components": ["robe", "belt_of_strength", "chainmail"], "attrib": [{ "key": "bonus_health", "value": "300" }, { "key": "bonus_armor", "value": "3" }, { "key": "resist", "value": "28" }] },
+    "own_anchor": { "dname": "Faja de Plomo", "cost": 2100, "components": ["belt_of_strength", "chainmail"], "attrib": [{ "key": "bonus_strength", "value": "14" }, { "key": "bonus_armor", "value": "4" }, { "key": "steady", "value": "65" }] },
+    "own_bolas": { "dname": "Boleadoras", "cost": 2100, "cd": 16, "mc": 40, "components": ["boots", "gloves"], "attrib": [{ "key": "bonus_movement_speed", "value": "55" }, { "key": "bonus_attack_speed", "value": "20" }, { "key": "radius", "value": "900" }, { "key": "targets", "value": "2" }, { "key": "duration", "value": "2.2" }] }
+  }
+}

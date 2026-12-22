@@ -1,4 +1,8 @@
-# Diseño de Chaos 1.0
+# Diseño de Custon Hero 1.0
+
+> **Ojo:** desde el 2026-12-22 el juego es nuestra versión y varias reglas de acá cambiaron (largo de la partida, jefes,
+> libros, marcas, tienda, nombres). Donde no coincidan, vale "Nuestra versión" en `PLAN.md`. Este documento queda
+> como el diseño original y el porqué de cada decisión.
 
 Escrito el 2026-11-11. Describe el juego completo antes de programarlo. La base es `REFERENCIA-CHC.md`: lo que ahí
 tiene fuente se hace igual que en el mod; lo que el mod no deja claro o lo que conviene cambiar está marcado
@@ -9,7 +13,7 @@ tiene fuente se hace igual que en el mod; lo que el mod no deja claro o lo que c
 1. **Inicio.** Tocás "Jugar". Se arman 8 jugadores: vos y 7 rivales de la IA, cada uno con nombre y color.
 2. **Baneos.** Cada jugador saca del juego un héroe y una habilidad (ver D10).
 3. **Héroe.** Te dan un héroe y otros 3 para elegir. Podés volver a sortear una vez: aparecen 3 nuevos y el primero
-   queda. El héroe pone los atributos; las habilidades vienen del draft.
+   queda. El héroe pone los atributos y su don (una pasiva chica y propia, `js/gifts.js`); las habilidades vienen del draft.
 4. **Primeras dos habilidades.** Elegís 2 de una lista al azar. Los rivales eligen las suyas.
 5. **Rondas.** Cada ronda tiene tres momentos:
    - **Preparación (15 s; 18 s si hay duelo):** tienda abierta, se anuncia qué creeps vienen y, si hay duelo, quiénes
@@ -173,7 +177,7 @@ muestra lo mismo en una página. Informa:
 - **Los modos de equipos** (de a dos, 5 contra 5) y el modo contra la máquina de 500 oleadas.
 - **Rating, temporadas, cosméticos, pases y monedas.**
 - **Los ítems para mandarle creeps a los rivales** (ver D11).
-- **Los talentos de cada héroe** (el mod los conserva; acá el héroe es solo atributos).
+- **Los talentos de cada héroe** (el mod los conserva; acá el héroe es sus atributos y un don).
 - **Las habilidades de nivel 3 de `PIEZAS.md`:** ilusiones, robar habilidades, tomar control, terreno. Entran
   después de la 1.0, una por una. Las invocaciones entran en la Etapa 5, pocas y medidas.
 - **Los ítems propios del mod más raros** (línea de invocador, Torture Pipe). Sí entran la línea de daño contra

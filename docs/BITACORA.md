@@ -106,3 +106,60 @@ de los eliminados cae en rondas de Roshan.
 
 **Quedó pendiente:** de las decisiones ya tomadas, no están hechas la inmunidad de 1 segundo después de un
 aturdimiento (D4) ni el botón de velocidad ×2 (D1), y no figuran como ítems en el plan.
+
+## 2026-12-22 (martes, más tarde) · sesión con el usuario: Custon Hero
+
+**Qué quedó hecho** (en la rama `custon-hero`):
+- **El juego pasó a llamarse Custon Hero** y es nuestra versión: nombres y textos propios, partidas de unas 30 rondas,
+  tienda más chica, menos libros y sin marcas de maldición. Cada cambio con su porqué, en `PLAN.md` ("Nuestra versión").
+- **La Expedición**, el modo solitario tipo roguelike (`js/run.js`), con un menú para elegir modo.
+- **Los tres pendientes del plan:** inmunidad después de un aturdimiento, velocidad ×2 (botón o tecla M) y magos.
+- Pruebas: de 117 a 134, todas bien. Corren en paralelo (`node tools/run-tests.js`), igual que el banco.
+
+**Banco de 36 partidas:** terminan en la ronda 31,6 en promedio (antes 60,6). Inteligencia pasó de 0% a 8,7%. Siguen
+flojos los de fuerza (3,8%) y Lunera gana demasiado (39%). En 60 expediciones, la IA ganó 19.
+
+**Qué no pude verificar:** no jugué ninguna partida entera con el mouse. Probé las pantallas de los dos modos en el
+navegador haciendo avanzar la partida desde la página, sin errores.
+
+## 2026-12-22 (martes, noche) · sesión con el usuario: personajes animados
+
+**Qué quedó hecho** (en la rama `custon-hero`):
+- **Figuras propias y animadas** para los 10 héroes y los 9 bichos más El Patrón, con efectos para golpes, críticos,
+  habilidades, áreas y muertes. Campo con bosque, y otro fondo para los duelos.
+- **Cámara** que acompaña al héroe en los bordes. Se puede hacer clic en todo el cuerpo de un enemigo, no solo en los pies.
+- Galería en `figuras.html`. Preparado para el 3D (ver `PLAN.md`, "Camino al 3D").
+- Pruebas: de 134 a 140, todas bien.
+
+**Qué no pude verificar:** no jugué una partida entera con el mouse; miré escenas de los dos modos en el navegador.
+
+## 2026-12-22 (martes, última) · sesión con el usuario: jefes, sonido y héroes nuevos
+
+El usuario pidió seguir avanzando. **Qué quedó hecho** (en la rama `custon-hero`; el porqué de cada cosa, en `PLAN.md`,
+"Tercera tanda de cambios"):
+- Cinco jefes distintos con ataques que se avisan en el piso y se esquivan.
+- Catorce héroes nuevos con 56 habilidades: van 24 héroes y 99 habilidades. Todos con mejoras de cetro y fragmento.
+- En la Expedición, encuentros con decisiones, guardado entre rondas y resumen final. Pausa en los dos modos.
+- Íconos en toda la interfaz, sonido hecho por código, consejos de primera partida y el Tónico en la tienda.
+- En la Expedición, reliquias después de cada jefe y niveles de peligro que se abren ganando.
+- Los rivales banean variado. Los de estilo mixto compran mejor y mantienen distancia.
+- Arreglado: zonas que se perdían al nacer mientras otra terminaba; botones de baneo mal dibujados; textos encimados.
+- El motor corre el doble de rápido: el banco de 40 partidas pasó de 7 minutos a poco más de 1.
+- Cada héroe nace con un don propio, y cada habilidad muestra sus números nivel por nivel.
+- Cada etapa pasa en un paisaje distinto. Tres enemigos nuevos para las rondas tardías. Corona en los héroes con los que ya terminaste la Expedición.
+- Arreglado: una partida se podía cortar si una habilidad canalizada daba el último golpe de un duelo.
+- A pedido del usuario, pantalla despejada: todo en una franja debajo de la arena; el resto se abre a pedido.
+- Se elige la fuerza de los rivales en la Partida de 8.
+- A pedido del usuario: menú de controles, habilidades e ítems que se arrastran, contador con miniaturas y panel de duelos que se pliega.
+- Contras: 9 ítems propios y una presa para cada héroe, para poder frenar cualquier combinación.
+- Pruebas: de 140 a 203, todas bien.
+
+**Banco final, 32 partidas:** terminan en la ronda 29,6 en promedio. Puesto promedio: fuerza 4,3, agilidad 4,5,
+inteligencia 4,9 (lo parejo es 4,5). En la Expedición la computadora gana 25 de 48 en peligro 0; antes de las contras,
+8 de 64 en el 3 y 4 de 64 en el 5.
+
+**A vigilar:** cada héroe jugó unas 10 a 20 partidas por banco, poco para juzgarlo solo. Los que más veces quedaron abajo:
+La Matrera, Retumbo y Quirquincho.
+
+**Qué no pude verificar:** el sonido se midió pero nadie lo escuchó. Un jugador automático, con mouse y teclado de verdad,
+jugó partidas enteras de los dos modos sin errores; falta que las juegue una persona.

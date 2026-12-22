@@ -1,6 +1,6 @@
 # Plan del proyecto
 
-La meta: una versión jugable y fiel de *Custom Hero Chaos*, en 2D y para navegador. Las etapas van en orden; cada una
+La meta: nuestra versión de *Custom Hero Chaos*, con su esencia pero con reglas y nombres propios, en 2D y para navegador. Las etapas van en orden; cada una
 cierra con algo que se puede comprobar.
 
 ## Decisiones tomadas
@@ -42,19 +42,103 @@ cierra con algo que se puede comprobar.
   - Aghanim: solo mejora las habilidades que en Dota tienen mejora propia; si la mejora es una habilidad nueva, la
     recibe el que tenga la habilidad madre. Cetro a 4.200 y fragmento a 1.400, de una sola vez.
 
+## Nuestra versión (2026-12-22)
+El usuario pidió la esencia del mod pero con nuestra versión, y dejó en manos de Claude sacar lo que no vaya. Lo que
+sigue reemplaza a lo que digan `DISENO.md` y las etapas de abajo.
+
+| Cambio | Por qué |
+|---|---|
+| Se llama **Custon Hero** (repositorio `custon-hero`; la carpeta sigue siendo `chaos`). | Pedido del usuario. |
+| **Nombres y textos propios, en español** (`data/names.json`): 10 héroes, 43 habilidades, ítems y neutrales. | Es nuestro juego, se puede publicar, y las descripciones estaban en inglés. |
+| **Partidas de unas 30 rondas** en vez de 60. Jefe cada 6 rondas, pesada cada 3, habilidades antes de las rondas 1, 1, 2, 4 y 6. | Una hora era demasiado, y el kit completo llegaba tarde. |
+| **Jefe propio: El Patrón** (ex Roshan). | Nombre propio. |
+| **Tienda de 28 ítems en dos solapas** (Armados y Partes), en vez de 37 en una. | No se podía leer. Se fueron Veil y 8 partes intermedias. |
+| **Ítems para magos:** Gema de Sangre, Reloj Arcano y Vara del Guardián. | Los magos no tenían en qué gastar el oro. |
+| **Un solo libro de cambio** (Reentrenamiento) y el Libro Mayor a 9.000. Sin página rota. | Perder una habilidad al azar no es una decisión. |
+| **Sin marcas de maldición.** En la recta final, perder un duelo cuesta una vida, y sin vidas quedás afuera. | Una regla en vez de dos para lo mismo. |
+| **La inteligencia potencia las habilidades** (0,45% por punto, todos los héroes; desde la tercera tanda, 0,7%). | Los magos ganaban el 0%: su daño no crecía y los bichos sí. |
+| **De cerca se recibe 20% menos de daño**, y la fuerza da 28 de vida por punto (Dota: 22). | El que pelea cuerpo a cuerpo no puede alejarse y perdía siempre. |
+| **Los bichos ya no resisten la magia** al final, y El Patrón la resiste 25% (antes 40%). | Castigaba solo a los magos. |
+
+**La Expedición (modo solitario, pedido del usuario; `js/run.js`).** Primera versión, para ver qué sale:
+- 30 rondas en 5 etapas, cada una cierra con El Patrón. Se gana al vencer al quinto. Una vida extra al empezar.
+- Las heridas quedan: al terminar una ronda recuperás el 25% de la vida; el jefe cura todo.
+- Antes de cada oleada elegís 1 de 3 caminos, cada uno con su riesgo y su premio: tranquilo (cura 60%), la horda (más
+  bichos, doble oro), los pesados (un libro), furia (un objeto especial) y entrenamiento (un nivel, sin oro).
+- Sin reloj entre rondas: comprás tranquilo y arrancás con "¡A pelear!" o Enter.
+- Si una pelea se estira, los bichos se vuelven cada vez más fuertes: nadie puede escapar para siempre.
+- Guarda tu mejor ronda en el navegador.
+- Medido con la IA jugando sola (elige los caminos al azar): gana 19 de 60 y llega en promedio a la ronda 26.
+
+**Dibujos y animaciones (pedido del usuario, 2026-12-22).** Estilo propio: muñecos con contorno de tinta y luz plana,
+en un campo al atardecer. Todo se dibuja con código, no hay imágenes.
+- Cada héroe y cada bicho tiene su figura: 20 en total, descriptas en `data/looks.json`. Se ven todas, haciendo todo,
+  en `figuras.html`.
+- Se animan: respirar, caminar, preparar el golpe y pegar (según el arma), disparar, lanzar e invocar habilidades,
+  recibir daño, quedar aturdido, saltar, caer y volver con una vida extra.
+- La cámara muestra toda la arena y se corre un poco cuando el héroe se acerca a un borde.
+- Las animaciones solo miran la pelea: hay una prueba de que el resultado es el mismo con y sin dibujos.
+
+**Camino al 3D (el usuario lo va a pedir más adelante).** Quedó preparado: las posturas y las partes del cuerpo ya son
+3D (adelante, costado, arriba), y solo el último paso las aplana.
+| Archivo | Qué hace | En 3D |
+|---|---|---|
+| `js/motion.js` | Qué hace cada cuerpo: camina, pega, lanza | Queda igual |
+| `js/figures.js` | De qué partes está hecho | Queda igual; cada parte pasa a ser una pieza 3D |
+| `js/stage.js` | Chispas, polvo, temblor y cámara | Queda igual, salvo la cámara |
+| `js/paint.js` | Dibuja todo eso en 2D | **Se reemplaza** por un dibujante 3D |
+
+Decisión para ese momento: (a) **las mismas figuras armadas con piezas 3D (recomendada: mantiene el estilo y reusa las
+animaciones)**; (b) modelos hechos en un programa de 3D, más detallados pero hay que hacer o conseguir cada uno.
+
+Ideas para más adelante, si el modo gusta: mejoras permanentes entre expediciones, jefes distintos por etapa, más
+caminos (tienda rara, apuesta contra uno mismo).
+
+## Tercera tanda de cambios (2026-12-22)
+El usuario pidió seguir avanzando sin parar. Qué cambió y por qué:
+
+| Cambio | Por qué |
+|---|---|
+| **Cinco jefes**, uno por etapa: El Capataz (llama Kóbolds), La Tejedora (veneno en el piso), El Cerro (golpe en círculo, se corta aturdiéndolo), El Lobizón (salta a donde estás) y El Patrón (llueven golpes). `js/bosses.js` | El mismo jefe cinco veces cansaba, y ganarle era solo cuestión de números. Ahora cada golpe se avisa con un círculo rojo y se esquiva caminando. La computadora también esquiva, 3 de cada 4 veces |
+| **Tónico** en la tienda: +6 a los tres atributos para siempre, cada uno 300 más caro | Al final sobraban unas 11.000 de oro sin nada para comprar |
+| **Seis héroes nuevos**, con 24 habilidades: Mondongo, Surubí, Don Facón, Zarpa, Brasa y El Finado | Más combinaciones. Traen cosas que no había: gancho, bloqueo de golpes, fogón que cura, bola que rebota |
+| **Reliquias** en la Expedición: después de cada jefe elegís 1 de 3, hay 12 y se suman (`js/relics.js`) | Es lo que más le faltaba para ser un roguelike: que dos expediciones con el mismo héroe no se jueguen igual |
+| **Niveles de peligro** del 0 al 5: ganar en uno abre el siguiente | Para tener un motivo de volver después de ganarla. La computadora gana algo más de la mitad en el 0, 1 de cada 8 en el 3 y 1 de cada 16 en el 5 |
+| **Encuentros** en la Expedición: a mitad de camino de cada jefe alguien te cruza, con dos salidas que cuestan o arriesgan algo (`js/encounters.js`) | Decidir entre peleas es la mitad de un roguelike, y le da al juego un tono propio (la Pulpería, la Luz Mala, el Familiar) |
+| **Pausa** (P o Esc), volver al menú y **Expedición guardada** entre rondas (`js/save.js`) | 30 rondas son un rato largo: cerrar la pestaña no puede costarte la partida. Se guarda también la suerte: volver a cargar no cambia lo que te toca |
+| **Resumen al terminar** la Expedición: con qué hiciste daño y con qué llegaste | Para entender qué funcionó y animarse a probar otra cosa |
+| **Cuatro héroes más** (Peñasco, Don Tizón, La Baqueana, La Salamanca): van 20 héroes y 83 habilidades | Jugadas que no había: revolear enemigos, volverse dragón, abanico de flechas, teletransporte |
+| **Cetro y fragmento** para los diez héroes nuevos, con efectos nuestros | En Dota existen, pero varios dependen de cosas que acá no hay (árboles, equipo). Los nuestros se explican en una línea |
+| **Los rivales indecisos se deciden** con la segunda habilidad | Medio peleador y medio mago perdía contra los dos (ganaba 4%) |
+| Arreglo: zonas y venenos podían perder su último golpe por redondeo | Una zona de 10 golpes daba 9 |
+| **Teclas nuevas y menú de controles** (pedido del usuario): habilidades en Q W E R T Y, ítems en 1 a 6, tienda en la B; todo se cambia en "Controles" (menú o pausa) y queda guardado. Habilidades e ítems se arrastran para cambiarlos de lugar, y un ítem conserva su lugar aunque compres o vendas otros | Cada uno juega con su mano |
+| **Contador con miniaturas** (`js/banner.js`): qué oleada, jefe o duelo viene, dibujado, con la cuenta regresiva grande, los últimos segundos en rojo y con sonido, y un cartel al empezar | No se notaba cuándo ni qué venía |
+| **El duelo y las apuestas se pliegan** (tecla X o clic). Abierto muestra las habilidades, los ítems y en qué se apoya cada uno | Tapaba la pantalla, y para apostar bien hay que poder leer a los dos |
+| **Contras** (`js/counters.js`): 8 formas de ser fuerte (magia, golpes rápidos, robo de vida, esquiva, vida, armadura, aturdir, pelear de lejos), 9 ítems propios que las frenan y una presa para cada héroe (15% más de daño en duelos). La tienda marca los que sirven contra tu rival y la computadora también los compra | Toda combinación fuerte tiene que poder frenarse. Medido en unos 120 duelos: quien tiene más respuestas gana cerca del 60%, así que ayuda sin decidir solo |
+| **Pantalla despejada** (pedido del usuario): vida, habilidades, ítems y oro en una franja debajo de la arena. Los jugadores se abren con Tab, los controles con H o en la pausa, y las estadísticas y el don al pasar el mouse por la vida. El duelo ajeno es una línea | Tantos recuadros sobre la pelea hacían difícil jugar |
+| **El juego ocupa toda la ventana** y se dibuja con los píxeles que tiene | Se quedaba en 1280 de ancho aunque sobrara pantalla |
+| **Rivales Tranquilos, Parejos o Bravos** (`RIVALS` en `js/match.js`): juntan 70%, 100% o 110% del oro | La Partida de 8 no tenía dificultad. Con la computadora en tu lugar, termina 3.ª, 4.ª-5.ª y 6.ª en promedio |
+| **Un don para cada héroe**: una pasiva chica y única, con la que nace (`js/gifts.js`) | Las habilidades pueden ser de cualquiera, así que los 24 héroes solo se diferenciaban en sus números. Ahora elegir uno u otro importa |
+| **Los números de cada habilidad a la vista**, nivel por nivel, al elegirla y al pasar el mouse (`data/facts.json`, `js/facts.js`) | Se elegía a ciegas: no se veía cuánto daña ni qué mejora al subirla. Salen de los mismos datos que usa el motor |
+| **Un paisaje por etapa**: el Potrero, el Monte, el Bañado, la Sierra y el Quemado (`GROUNDS` en `js/paint.js`) | Las 30 rondas pasaban en el mismo pasto. Vencer al jefe ahora se nota |
+| **Tres enemigos para las rondas tardías**: el Rezador cura (ronda 13), el Abanderado enfurece a los suyos (15) y el Alma en Pena se parte en dos (16) | Desde la ronda 10 no aparecía ningún bicho nuevo, y las partidas duran casi 30 |
+| **Otro reparto de fuerzas**: héroes de fuerza y agilidad más duros, listas de compras nuevas para los rivales, la inteligencia rinde 0,7% por punto (antes 0,45%) y los bichos crecen más rápido | Los de inteligencia terminaban un puesto y pico mejor. Además los rivales compraban mal: corregido eso, había que volver a acomodar todo lo demás. Quedó en puesto 4,4 / 4,5 / 4,7 (lo parejo es 4,5) |
+| Arreglo: una habilidad canalizada que daba el último golpe de un duelo cortaba la partida | La encontró el banco de pruebas |
+| **Los rivales banean variado** | Antes caían siempre las mismas 8 habilidades, así que nadie las podía jugar nunca |
+| **La Expedición sube más despacio** que la partida de 8 (`RUN.slope`) | Con la curva nueva, la computadora ganaba 1 de cada 20 |
+| **Íconos** para habilidades, ítems, libros y caminos (`js/icons.js`, `data/icons.json`) | Se reconocen de un vistazo. Son dibujos por formas: en un 3D sirven igual |
+| **Sonido** hecho por código, sin archivos (`js/sound.js`); se cambia con la L | Pegar, lanzar y ganar no se sentían |
+| **Consejos** de primera partida (`js/tips.js`), en una línea al pie | Nadie explicaba cómo se juega |
+
+De paso: una zona creada justo cuando otra terminaba se perdía (arreglado), y el motor corre el doble de rápido porque solo
+recalcula las estadísticas de una unidad cuando algo cambió.
+
 ## Decisiones abiertas
 
-- **Nombre del proyecto** (decisión): hoy la carpeta se llama `chaos`.
-- **Nombres e imágenes** (decisión): (a) **nombres y dibujos propios parecidos (recomendada si se publica en
-  internet)**; (b) los nombres reales de Dota, solo para jugar en tu PC.
-- **Estilo del 2D** (decisión): (a) **figuras simples primero y el arte después (recomendada: se llega antes a
-  jugar)**; (b) pixel art desde el arranque.
-- **Largo de la partida** (decisión): (a) **55-65 rondas como el mod (recomendada: es lo fiel)**; (b) una versión corta
-  de 20-25 rondas; (c) las dos como modos.
 
 - **Tecla para subir de nivel una habilidad** (decisión): el plan decía Ctrl + tecla como en Dota, pero en el
   navegador Ctrl + W cierra la pestaña y no se puede evitar. Hoy funciona (a) **Shift + tecla y clic en el "+"
-  (recomendada: no choca con nada)**; Ctrl + tecla también anda en Q, E, D, F y R, pero no en W. Otras opciones:
+  (recomendada: no choca con nada)**; Ctrl + tecla no es de fiar, porque el navegador usa varias (Ctrl + W, Ctrl + T). Otras opciones:
   (b) Alt + tecla; (c) solo el "+".
 - **Clic derecho mientras apuntás** (decisión): (a) **solo cancela (así está hoy)**; (b) cancela y además mueve al
   héroe, como en Dota.
@@ -79,25 +163,36 @@ cierra con algo que se puede comprobar.
   la 60). Hoy funciona (a) **un Aegis si tenés menos de 2; si tenés 2 o más, un libro de reentrenamiento (así
   está hoy) (recomendada)**. Otras: (b) siempre un libro, nunca Aegis; (c) al azar, mitad Aegis y mitad libro.
 
-## Lo próximo: antes que cualquier otro ítem
-Pedido del usuario del 2026-12-22: estos tres van primero, en este orden, antes de sumar héroes (Etapa 5).
-- [ ] **Inmunidad después de un aturdimiento (D4).** Aprobada el 2026-11-11 y nunca hecha: cuando a un héroe se le
+## Lo próximo
+Pedido del usuario del 2026-12-22: los tres primeros están hechos.
+- [x] **Inmunidad después de un aturdimiento (D4).** Hecha el 2026-12-22: cuando a un héroe se le
       termina un aturdimiento, durante 1 segundo no se lo puede volver a aturdir. Vale para habilidades, ítems y creeps.
       El resto de D4 (daño por porcentaje de vida a la mitad, invocaciones más débiles en duelos) se hace cuando entre
       la primera habilidad que lo use: hoy no hay ninguna.
-- [ ] **Botón de velocidad ×2 (D1).** Aprobado el 2026-11-11 y nunca hecho: un botón en pantalla que acelera toda la
+- [x] **Botón de velocidad ×2 (D1).** Hecho el 2026-12-22, también con la tecla M: un botón en pantalla que acelera toda la
       partida (las 8 arenas, los duelos y los relojes) y se ve si está prendido.
-- [ ] **Balance de los magos.** En el banco del 2026-12-22 (29 partidas, Roshan al 8%) los héroes de inteligencia
+- [x] **Balance de los magos.** Hecho el 2026-12-22 con las reglas de "Nuestra versión". Cómo estaba: En el banco del 2026-12-22 (29 partidas, Roshan al 8%) los héroes de inteligencia
       ganaron el 1% de las veces (67 apariciones), los de fuerza el 4% y los de agilidad el 27%; lo parejo es 12,5%. Los
       rivales de estilo mago no ganaron ninguna (51 apariciones). Primero hay que medir por qué: si es la IA (qué
       elige, qué compra, cómo usa el maná) o las reglas (daño de las habilidades contra creeps que crecen sin techo,
       resistencia mágica de Roshan y de la ronda 60 en adelante). Lo que sea de la IA se arregla. Si hace falta cambiar
       un número de Dota o una regla del mod, se anota como "(decisión)" con opciones. Se mide antes y después con las
       mismas semillas y 30 partidas o más.
+- [x] **Que las partidas no terminen todas en la ronda 30.** Hecho el 2026-12-22. Los bichos crecen más rápido en el medio
+      (rondas 6 a 14) y los jefes son distintos y menos brutos: ahora se cae de la ronda 12 a la 30, no todos juntos. En
+      la ronda 30 cae 1 de cada 5 (antes, casi la mitad).
+- [x] **Balance de la fuerza y de Lunera.** Hecho el 2026-12-22 con números propios por héroe. Banco final en
+      "Tercera tanda de cambios".
+- [ ] **Que alguien juegue con el oído y la mano.** El sonido se midió (volumen y duración) pero nadie lo escuchó todavía, y
+      falta la opinión del usuario sobre los ataques de los jefes: si dan tiempo a esquivar y si se entienden.
+- [ ] **Pulir para un juego final** (rumbo del usuario): que cada partida sea distinta, más combinaciones que se potencien y
+      se frenen, y repasar arte, sonido y textos.
+- [ ] **Más héroes** (etapa 5), sin apuro: van 24. Con 40 se prenden los baneos de héroes.
+
 
 ## Etapa 0 · Proyecto
 - [x] Carpeta, git y página base (2026-11-10).
-- [x] Repositorio en GitHub: `matiaslcsm-rgb/chaos` (2026-11-10).
+- [x] Repositorio en GitHub: `matiaslcsm-rgb/custon-hero` (2026-11-10; hasta el 2026-12-22 se llamó `chaos`).
 - [ ] Publicación (que se pueda jugar desde un enlace). La tarea diaria no publica nada: queda para hacerlo con
       el usuario.
 - [x] Página de pruebas: `tests.html`, tiene que decir "✅ N/N pruebas" (2026-11-10).
@@ -342,11 +437,15 @@ Una partida completa, pero chica.
 **Lista cuando:** comparado con `REFERENCIA-CHC.md`, no queda nada "distinto" sin que sea una decisión anotada.
 
 ## Etapa 5 · Contenido por tandas
+- [x] Segunda tanda: 6 héroes y 24 habilidades (2026-12-22). Son 16 y 67 en total.
+- [x] Tercera tanda: 4 héroes y 16 habilidades (2026-12-22). Son 20 y 83 en total.
+- [x] Cuarta tanda: 4 héroes y 16 habilidades (2026-12-22): Retumbo, Quirquincho, La Matrera y El Sepulturero. Son 24 y 99.
 - [ ] Lotes de 10-20 héroes, habilidades e ítems, cada uno medido con el banco antes de sumar el siguiente.
 
 **Lista cuando:** el roster es grande y ninguna combinación gana sola.
 
 ## Etapa 6 · Balance y pulido
-- [ ] Interfaz, sonido, tutorial, arte definitivo.
+- [x] Íconos, sonido y consejos de primera partida (2026-12-22).
+- [ ] Interfaz y arte definitivos.
 
 **Lista cuando:** versión 1.0.

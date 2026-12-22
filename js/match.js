@@ -46,6 +46,7 @@ function createSetup(seed) {
     offer: heroes.slice(0, HERO_OFFER),
     deck: heroes.slice(HERO_OFFER),
     rerolled: false,
+    rivals: EVEN_RIVALS,
   };
 }
 
@@ -77,14 +78,24 @@ function setupBans(setup) {
 // The match starts with the hero the human chose among the offer and every ban made.
 function matchFromSetup(setup, heroData) {
   if (setup.step !== 'hero' || !setup.offer.includes(heroData)) return null;
-  return createMatch(heroData, setup.seed, setupBans(setup));
+  return createMatch(heroData, setup.seed, setupBans(setup), RIVALS[setup.rivals]);
 }
 
 // ---- The match ----
 
+// How strong the 7 rivals are: how much of the gold of rounds and creeps they get (bets and duels are the same for all).
+// Measured with the computer in your place: it ends 3rd on average with the calm ones, 4th or 5th with the even ones, 6th with the fierce ones.
+const RIVALS = [
+  { name: 'Tranquilos', gold: 0.7, text: 'Juntan menos oro que vos. Para aprender.' },
+  { name: 'Parejos', gold: 1, text: 'Las mismas reglas para todos.' },
+  { name: 'Bravos', gold: 1.1, text: 'Juntan más oro que vos. Para cuando ya ganaste.' },
+];
+const EVEN_RIVALS = 1;
+
 // humanHero: the hero data the human chose, or null for a match of 8 computer players (tests, the bench).
 // bans: the abilities banned before the match; left out, the computer players ban (all 8 of them without a human).
-function createMatch(humanHero, seed, bans) {
+// rivals: one of RIVALS; left out, the even ones.
+function createMatch(humanHero, seed, bans, rivals) {
   const rng = makeRng(seed);
   const bannedAbilities = bans || aiBanAbilities(rng, (humanHero ? MATCH_PLAYERS - 1 : MATCH_PLAYERS) * BANS.abilitiesPerPlayer, []);
   const pool = shuffled(rng, batchHeroes().map((hero) => hero.data).filter((data) => data !== humanHero));
@@ -108,6 +119,7 @@ function createMatch(humanHero, seed, bans) {
   const match = { players, rng, bannedAbilities, round: 0, phase: 'prep', timer: PREP_TIME, roundTime: 0, over: false, duel: null, lastDuelists: [] };
   for (const player of players) {
     player.game.match = match;
+    if (rivals && !player.human) player.game.goldFactor = rivals.gold;
     player.game.payRound = (game) => roundPrize(match, game);
   }
   return match;
@@ -196,9 +208,9 @@ function startBreak(match) {
   match.phase = 'prep';
   match.timer = PREP_TIME;
   match.freeBooks = giveFreeBooks(match);
-  for (const { player, kinds } of match.freeBooks) {
+  for (const player of match.freeBooks) {
     const hero = player.game.hero;
-    pushEvent(player.game.sim, { type: 'text', x: hero.x, y: hero.y, text: `Libros gratis: ${booksText(kinds)}` });
+    pushEvent(player.game.sim, { type: 'text', x: hero.x, y: hero.y, text: '¡Libro gratis!' });
   }
   for (const player of playersAlive(match)) offerNeutrals(player.game, match.round);
   if (duelRoundFor(match) && announceDuel(match)) match.timer = DUEL_PREP_TIME;
@@ -212,6 +224,28 @@ function forceEndRound(game) {
   game.forcedEnd = true;
   endRound(game);
   game.forcedEnd = false;
+}
+
+// The speeds of the button on screen (decision D1). Everything runs faster together: arenas, duels and clocks.
+const MATCH_SPEEDS = [1, 2];
+const MATCH_STEP = 1 / 60;
+
+function createClock() {
+  return { speed: MATCH_SPEEDS[0], pending: 0 };
+}
+
+function nextSpeed(clock) {
+  clock.speed = MATCH_SPEEDS[(MATCH_SPEEDS.indexOf(clock.speed) + 1) % MATCH_SPEEDS.length];
+}
+
+// step: stepMatch, or stepRun with an expedition.
+// Turns real seconds into steps of the match. The steps are always the same size, so the speed changes no result.
+function advanceMatch(match, clock, elapsed, step = stepMatch) {
+  clock.pending += elapsed * clock.speed;
+  while (clock.pending >= MATCH_STEP) {
+    step(match, MATCH_STEP);
+    clock.pending -= MATCH_STEP;
+  }
 }
 
 function stepMatch(match, dt) {

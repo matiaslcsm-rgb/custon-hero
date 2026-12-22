@@ -37,9 +37,9 @@ function addTestCreep(sim, x, y, overrides) {
   });
 }
 
-test('batch 1 loads with 10 heroes and their abilities', () => {
+test('the batch loads with 24 heroes and their abilities', () => {
   const heroes = batchHeroes();
-  assert(heroes.length === 10, `heroes: ${heroes.length}`);
+  assert(heroes.length === 24, `heroes: ${heroes.length}`);
   for (const hero of heroes) {
     assert(hero.data, 'hero data missing');
     assert(hero.abilities.length >= 4, `${hero.data.localized_name} has ${hero.abilities.length} abilities`);
@@ -58,7 +58,7 @@ test('every batch item exists and its recipe closes inside the batch', () => {
 test('hero stats follow the Dota formulas', () => {
   const sven = heroByName('Sven');
   const level1 = heroStats(sven, 1);
-  assertNear(level1.maxHp, sven.base_health + sven.base_str * 22, 0.001, 'max hp');
+  assertNear(level1.maxHp, sven.base_health + sven.base_str * HP_PER_STR, 0.001, 'max hp');
   assertNear(level1.maxMana, sven.base_mana + sven.base_int * 12, 0.001, 'max mana');
   assertNear(level1.armor, sven.base_armor + sven.base_agi / 6, 0.001, 'armor');
   assertNear(level1.damageMin, sven.base_attack_min + sven.base_str, 0.001, 'damage');
@@ -168,6 +168,9 @@ function addTestHero(sim, name, level, x, y, team) {
   const data = heroByName(name);
   const hero = addHero(sim, data, level, team === undefined ? HERO_TEAM : team, x, y);
   giveAbilities(hero, batchAbilities(data));
+  // Without the damage intelligence adds to spells, so the tests can expect the numbers of the data.
+  hero.baseStats.spellAmp = 0;
+  recomputeStats(hero);
   hero.acquireRange = 0;
   return hero;
 }
@@ -210,17 +213,17 @@ function runUntil(sim, seconds, done, what) {
   return seconds;
 }
 
-test('hotkeys: basics on Q W E D F in order, the ultimate on R', () => {
+test('hotkeys: Q W E R T Y in the order of the abilities', () => {
   const keysOf = (name) => {
     const hero = addTestHero(createSim(1), name, 1, 500, 500);
     return abilityHotkeys(hero.abilities).join('');
   };
   assert(keysOf('Sven') === 'qwer', `Sven: ${keysOf('Sven')}`);
-  assert(keysOf('Sniper') === 'qwedr', `Sniper: ${keysOf('Sniper')}`);
-  assert(keysOf('Zeus') === 'qwedr', `Zeus: ${keysOf('Zeus')}`);
+  assert(keysOf('Sniper') === 'qwert', `Sniper: ${keysOf('Sniper')}`);
+  assert(keysOf('Zeus') === 'qwert', `Zeus: ${keysOf('Zeus')}`);
   const drafted = ['luna_eclipse', 'sven_warcry', 'zuus_arc_lightning', 'sven_gods_strength', 'axe_counter_helix']
     .map((key) => ({ key, def: ABILITY_DEFS[key] }));
-  assert(abilityHotkeys(drafted).join('') === 'rqwed', `drafted: ${abilityHotkeys(drafted).join('')}`);
+  assert(abilityHotkeys(drafted).join('') === 'qwert', `drafted: ${abilityHotkeys(drafted).join('')}`);
 });
 
 test('levelling: basics one level every two hero levels, ultimate at 6/12/18', () => {
@@ -613,18 +616,18 @@ test('the hero panel lists active effects with their time left', () => {
   orderCast(sven, teach(sven, 'sven_warcry'), null);
   runUntil(sim, 2, () => findMod(sven, 'sven_warcry:buff'), 'Warcry');
   const effects = heroEffects(sven);
-  assert(effects.length === 1 && effects[0].text === 'Warcry' && effects[0].good, 'only the timed buff, not the passive');
+  assert(effects.length === 1 && effects[0].text === DB.names.abilities.sven_warcry[0] && effects[0].good, 'only the timed buff, not the passive');
   assert(effects[0].time > 0 && effects[0].time <= abilityValue(sven.abilities[2], 'duration'), 'with its time left');
 });
 
 test('the ability bar has one slot per ability and stays off the hero panel', () => {
-  const canvas = { width: 1280, height: 720 };
+  const canvas = { width: 1280, height: 804 };
   const panel = heroPanelRect(canvas);
   for (const { data } of batchHeroes()) {
     const hero = addTestHero(createSim(1), data.localized_name, 1, 500, 500);
     const slots = abilityBarSlots(canvas, hero);
     assert(slots.length === hero.abilities.length, 'one slot per ability');
-    assert(slots.map((slot) => slot.key).join('') === 'qwedfr'.replace(/[df]/g, (key) => (slots.some((slot) => slot.key === key) ? key : '')), 'in hotkey order');
+    assert(slots.map((slot) => slot.key).join('') === 'qwerty'.slice(0, slots.length), 'in hotkey order');
     for (const slot of slots) {
       assert(slot.x > panel.x + panel.width && slot.plus.x > panel.x + panel.width, `${data.localized_name}: a slot covers the hero panel`);
       assert(slot.y + slot.height <= canvas.height && slot.plus.y + slot.plus.height <= slot.y, 'the + sits above its slot');
@@ -685,24 +688,711 @@ function exerciseHero(name, maxed, aghanim) {
   }
 }
 
-test('all 43 abilities of the batch work at level 1', () => {
+test('all the abilities of the batch work at level 1', () => {
   let count = 0;
   for (const { data, abilities } of batchHeroes()) {
     exerciseHero(data.localized_name, false);
     count += abilities.length;
   }
-  assert(count === 43, `the batch has ${count} abilities`);
+  assert(count === 99, `the batch has ${count} abilities`);
 });
 
-test('all 43 abilities of the batch work at their maximum level', () => {
+test('all the abilities of the batch work at their maximum level', () => {
   for (const { data } of batchHeroes()) exerciseHero(data.localized_name, true);
 });
 
-test('all 43 abilities work with the Aghanim scepter and shard, at level 1 and at their maximum', () => {
+test('all the abilities work with the Aghanim scepter and shard, at level 1 and at their maximum', () => {
   for (const { data } of batchHeroes()) {
     exerciseHero(data.localized_name, false, true);
     exerciseHero(data.localized_name, true, true);
   }
+});
+
+test('zones: a channel whose last blow takes its owner away does not break anything', () => {
+  const sim = createSim(1);
+  const hero = addTestHero(sim, 'Lich', 5, 500, 500);
+  hero.channel = addZone(sim, {
+    x: 500, y: 500, radius: 10, duration: 0.5, interval: 0.5, followId: hero.id, channelOf: hero.id,
+    run: () => { sim.units = []; },
+  });
+  runFor(sim, 1);
+  assert(!sim.zones.length, 'over');
+});
+
+test('facts: every ability shows numbers, all of them real, and the level ones change', () => {
+  for (const key of draftPool()) {
+    const facts = abilityFacts(key);
+    assert(facts.length > 0, `${key} shows nothing`);
+    for (const fact of facts) assert(fact.label && fact.values.every((value) => value !== 'NaN'), `${key}: ${factText(fact)}`);
+    if (maxAbilityLevel(newAbility(key)) > 1) assert(facts.some((fact) => fact.values.length > 1), `${key} never improves`);
+  }
+  assert(factText(abilityFacts('sven_storm_bolt')[0]) === 'Daño 80/160/240/320', factText(abilityFacts('sven_storm_bolt')[0]));
+  assert(abilityFacts('necrolyte_reapers_scythe')[0].values[0] === '70', 'a share as a percentage');
+});
+
+test('names: no two abilities, heroes or relics share one', () => {
+  const names = draftPool().map((key) => DB.abilities[key].dname).concat(Object.values(DB.names.heroes), Object.values(RELICS).map((relic) => relic.name));
+  const twice = names.filter((name, i) => names.indexOf(name) !== i);
+  assert(!twice.length, twice.join());
+});
+
+test('rivals: how strong they are changes their gold and never yours', () => {
+  const setup = createSetup(4);
+  setupBan(setup, null);
+  setup.rivals = 0;
+  const match = matchFromSetup(setup, setup.offer[0]);
+  const [you, rival] = match.players.map((player) => player.game);
+  for (const source of ['rounds', 'bets']) {
+    const before = [you.hero.gold, rival.hero.gold];
+    earn(you, 100, source);
+    earn(rival, 100, source);
+    assert(you.hero.gold === before[0] + 100, 'yours is whole');
+    assert(rival.hero.gold === before[1] + (source === 'rounds' ? 70 : 100), `${source}: ${rival.hero.gold - before[1]}`);
+  }
+  assert(RIVALS[EVEN_RIVALS].gold === 1, 'the even ones play by the same rules');
+});
+
+test('screen: what you use while fighting is in the strip, never over the arena, and nothing overlaps', () => {
+  const canvas = { width: 1280, height: 804 };
+  const game = createGame(heroByName('Sven'), 3);
+  for (const key of draftPool().slice(0, 6)) addAbility(game.hero, key);
+  giveBook(game.hero, 'retrain');
+  const slots = abilityBarSlots(canvas, game.hero);
+  const boxes = [heroPanelRect(canvas), ...slots, ...slots.map((slot) => slot.plus), ...inventorySlots(canvas), neutralSlot(canvas),
+    shopButton(canvas), speedButton(canvas), soundButton(canvas), ...bookButtons(canvas, game.hero)];
+  boxes.forEach((box, i) => {
+    assert(box.y >= viewHeight(canvas) && box.y + box.height <= canvas.height, `box ${i} leaves the strip`);
+    assert(box.x >= 0 && box.x + box.width <= canvas.width, `box ${i} leaves the screen`);
+    boxes.slice(i + 1).forEach((other, j) => {
+      const apart = box.x + box.width <= other.x || other.x + other.width <= box.x || box.y + box.height <= other.y || other.y + other.height <= box.y;
+      assert(apart, `boxes ${i} and ${i + 1 + j} overlap`);
+    });
+  });
+});
+
+test('controls: any key can change, two actions never share one, and what was saved comes back', () => {
+  try {
+    assert(new Set(Object.values(KEYS)).size === ACTIONS.length, 'the ones it comes with are all different');
+    assert(keysOf('ability') === 'Q W E R T Y' && keysOf('item') === '1 2 3 4 5 6', 'the ones it comes with');
+    assert(setKey('ability1', '1') && KEYS.ability1 === '1' && KEYS.item1 === 'q', 'they trade');
+    assert(!setKey('ability1', 'escape') && !setKey('ability1', 'f5') && KEYS.ability1 === '1', 'some are not for changing');
+    assert(keyName({ code: 'Digit1', key: '!' }) === '1' && keyName({ code: 'KeyQ', key: 'Q' }) === 'q', 'Shift does not hide the key');
+    const saved = JSON.parse(JSON.stringify(KEYS));
+    resetKeys();
+    loadKeys(saved);
+    assert(actionOf('q') === 'item1', 'saved');
+    loadKeys({ ability1: 'w', item1: 5 });
+    assert(actionOf('w') === 'ability2' && KEYS.item1 === '1', 'a broken one is ignored');
+  } finally {
+    resetKeys();
+  }
+  const canvas = { width: 1280, height: 804 };
+  for (const box of keyRows(canvas).concat(Object.values(keyScreenButtons(canvas)))) assert(box.x >= 0 && box.x + box.width <= 1280 && box.y + box.height <= 804, 'fits');
+});
+
+test('strip: abilities and items change places, and an item keeps its place when others come and go', () => {
+  const sim = createSim(1);
+  const sven = addTestHero(sim, 'Sven', 10, 500, 500);
+  sven.gold = 100000;
+  const [first, second] = sven.abilities;
+  sven.order = { type: 'cast', index: 0 };
+  assert(swapAbilities(sven, 0, 1) && sven.abilities[0] === second && sven.abilities[1] === first && sven.order.index === 1, 'trade');
+  assert(!swapAbilities(sven, 0, 9), 'nothing there');
+  for (const key of ['chainmail', 'broadsword', 'boots']) buyItem(sven, key);
+  assert(moveItem(sven, 2, 5) && itemAt(sven, 5).key === 'boots' && !itemAt(sven, 2), 'to an empty place');
+  assert(moveItem(sven, 5, 0) && itemAt(sven, 0).key === 'boots' && itemAt(sven, 5).key === 'chainmail', 'they trade');
+  sellItem(sven, 0);
+  assert(itemAt(sven, 1).key === 'broadsword' && itemAt(sven, 5).key === 'chainmail', 'the rest stay');
+  buyItem(sven, 'own_thorns');
+  assert(sven.items.length === 1 && itemAt(sven, 5).key === 'own_thorns', 'in the place of a part it used');
+  buyItem(sven, 'gloves');
+  assert(itemAt(sven, 0).key === 'gloves', 'the first free place');
+});
+
+test('counters: every trait has an answer and three hunters, every hero hunts one', () => {
+  for (const { data } of batchHeroes()) assert(TRAITS[PREY[data.name]], data.name);
+  for (const trait of TRAIT_KEYS) {
+    assert(TRAITS[trait].items.length && TRAITS[trait].items.every((key) => DB.counters.includes(key)), trait);
+    assert(Object.values(PREY).filter((prey) => prey === trait).length === 3, `${trait}: hunters`);
+  }
+  for (const key of DB.counters) {
+    assert(stopsTraits(key).length && ITEM_DEFS[key].text && DB.icons[key], key);
+    assert(DB.items[key].components.reduce((sum, part) => sum + itemCost(part), 0) < itemCost(key), `${key}: the recipe costs something`);
+  }
+});
+
+test('counters: each item does what it says', () => {
+  const pair = (item) => {
+    const sim = createSim(5);
+    const me = addTestHero(sim, 'Sven', 15, 500, 500);
+    const other = addTestHero(sim, 'Sniper', 15, 600, 500);
+    other.team = 1;
+    me.gold = 100000;
+    assert(buyItem(me, item) === null, item);
+    return { sim, me, other };
+  };
+  const hit = (sim, from, to) => landAttack(sim, from, to, { damage: 100 });
+  let { sim, me, other } = pair('own_thorns');
+  let hp = other.hp;
+  hit(sim, other, me);
+  assert(hp - other.hp > 15, 'thorns give it back');
+  ({ sim, me, other } = pair('own_salt'));
+  hit(sim, me, other);
+  hp = other.hp;
+  healUnit(other, 100);
+  assert(Math.abs(other.hp - hp - 35) < 0.01, 'heals 65% less');
+  ({ sim, me, other } = pair('own_eye'));
+  other.stats.evasion = 1;
+  hp = other.hp;
+  hit(sim, me, other);
+  assert(other.hp < hp, 'nothing dodges it');
+  ({ sim, me, other } = pair('own_file'));
+  const armor = other.stats.armor;
+  for (let i = 0; i < 6; i++) hit(sim, me, other);
+  assert(Math.abs(other.stats.armor - (armor - 10)) < 0.01, 'up to 10 of armor');
+  ({ sim, me, other } = pair('own_anchor'));
+  addMod(sim, me, { id: 'x', sourceId: other.id, duration: 2, flags: ['stunned'] });
+  assert(Math.abs(findMod(me, 'x').duration - 0.7) < 0.01, 'a shorter stun');
+  ({ sim, me, other } = pair('own_muzzle'));
+  assert(useItem(sim, me, 0) === null && other.flags.silenced && !me.flags.silenced, 'silence');
+  ({ sim, me, other } = pair('own_bolas'));
+  assert(useItem(sim, me, 0) === null && other.flags.rooted, 'rooted');
+  ({ sim, me, other } = pair('own_poncho'));
+  assert(me.stats.magicResist > other.stats.magicResist + 20, 'less from spells');
+  const plain = pair('own_eye');
+  ({ sim, me, other } = pair('own_bones'));
+  other.hp = other.stats.maxHp;
+  hp = other.hp;
+  hit(sim, me, other);
+  assert(hp - other.hp > hp * 0.015, 'a share of its health');
+  // The hunter: more damage in a duel to whoever has the trait.
+  ({ me, other, sim } = plain);
+  me.gift = 'npc_dota_hero_sven';
+  const without = applyDamage(sim, me, other, 100, 'pure');
+  other.duelTraits = ['ranged'];
+  assert(Math.abs(applyDamage(sim, me, other, 100, 'pure') / without - 1.15) < 0.001, 'the hunter hits harder');
+});
+
+test('counters: a computer player buys what stops its rival, and makes room later', () => {
+  const match = createMatch(null, 12);
+  const [a, b] = match.players;
+  match.duel = { round: 2, a, b, bets: [], state: 'betting', time: 0 };
+  match.round = 1;
+  const { hero } = a.game;
+  hero.gold = 5000;
+  b.game.hero.baseStats = Object.assign({}, b.game.hero.baseStats, { attackSpeed: 600 });
+  refreshPassives(b.game.hero);
+  a.game.picks = 5;
+  const key = aiCounter(a.game);
+  assert(key && stopsTraits(key).some((trait) => traitsOf(b.game.hero).includes(trait)), String(key));
+  assert(aiCounter(a.game) === null, 'one at a time');
+  assert(answersTo(hero, b.game.hero).some((answer) => answer.by === key), 'and it counts for the odds');
+  while (hero.items.length < INVENTORY_SIZE) buyItem(Object.assign(hero, { gold: 9999 }), 'chainmail');
+  aiMakeRoom(a.game, a.brain);
+  assert(!hero.items.some((item) => item.key === key), 'out when the bag is full');
+});
+
+test('what is coming: the wave with its creeps, the boss, or your own duel', () => {
+  const setup = createSetup(4);
+  setupBan(setup, null);
+  const match = matchFromSetup(setup, setup.offer[0]);
+  const { game } = match.players[0];
+  let coming = comingUp(game);
+  assert(coming.kind === 'wave' && coming.wave.length && coming.seconds === PREP_TIME, 'the first wave');
+  for (const { key } of coming.wave) assert(DB.looks.creeps[key], key);
+  match.round = ROSHAN_EVERY - 1;
+  assert(comingUp(game).kind === 'boss', 'the boss');
+  match.round = 1;
+  match.duel = { round: 2, a: match.players[3], b: match.players[0], bets: [], state: 'betting', time: 0 };
+  coming = comingUp(game);
+  assert(coming.kind === 'duel' && coming.rival === match.players[3], 'your duel');
+  match.phase = 'fight';
+  assert(comingUp(game) === null, 'nothing while fighting');
+  const ear = createEar();
+  match.phase = 'prep';
+  game.timer = 3.4;
+  listenGame(ear, game, []);
+  game.timer = 2.9;
+  assert(listenGame(ear, game, []).some((cue) => cue.name === 'tick'), 'the last seconds are heard');
+  assert(!listenGame(ear, game, []).some((cue) => cue.name === 'tick'), 'once each');
+});
+
+test('grounds: each stage has its own, it changes after the boss, and past the last one they come round', () => {
+  const at = (round, phase) => groundOf({ round, phase });
+  assert(at(0, 'prep') === 'field' && at(6, 'fight') === 'field' && at(6, 'prep') === 'autumn', 'after the boss');
+  assert(new Set([1, 7, 13, 19, 25].map((round) => at(round, 'fight'))).size === STAGE_GROUNDS.length, 'five different ones');
+  assert(at(31, 'fight') === 'field', 'round again');
+  for (const kind of STAGE_GROUNDS) assert(GROUNDS[kind].name && GROUNDS[kind].trees.length === 3, kind);
+});
+
+// ---- Gifts ----
+
+// A hero of a real game, with its gift, and an enemy next to it.
+function gifted(name, level = 5) {
+  const game = createGame(heroByName(name), 21);
+  const { sim, hero } = game;
+  game.phase = 'fight';
+  setHeroLevel(hero, level);
+  refreshPassives(hero);
+  hero.hp = hero.stats.maxHp;
+  return { game, sim, hero, enemy: addDummy(sim, hero.x + 80, hero.y) };
+}
+const giftHit = (sim, hero, enemy) => {
+  const attack = { damage: 100 };
+  runHooks(sim, hero, 'onAttackStart', enemy, attack);
+  return attack.damage;
+};
+
+test('gifts: every hero has its own, with a name, a text that fits and something that it does', () => {
+  const heroes = batchHeroes().map(({ data }) => data.name);
+  assert(heroes.length === Object.keys(GIFTS).length && heroes.every((name) => GIFTS[name]), 'one each');
+  const hooks = ['onAttackStart', 'onAttackLanded', 'onAttacked', 'onDamaged', 'onKill', 'onCast', 'onStep'];
+  for (const [name, gift] of Object.entries(GIFTS)) {
+    assert(gift.name && gift.text && gift.text.length < 105, name);
+    assert(Object.keys(gift).every((key) => ['name', 'text', 'stats'].includes(key) || hooks.includes(key)), `${name}: unknown field`);
+    assert(Object.keys(gift).length > 2, `${name} does nothing`);
+  }
+  assert(new Set(Object.values(GIFTS).map((gift) => gift.name)).size === heroes.length, 'no repeated name');
+  const plain = addTestHero(createSim(1), 'Sven', 5, 0, 0);
+  assert(giftOf(plain) === null, 'only in a real game');
+});
+
+test('gifts: the ones that change a blow', () => {
+  const viper = gifted('Viper');
+  assertNear(giftHit(viper.sim, viper.hero, viper.enemy), 100, 0.01, 'healthy');
+  viper.enemy.hp = viper.enemy.stats.maxHp * 0.4;
+  assertNear(giftHit(viper.sim, viper.hero, viper.enemy), 135, 0.01, 'wounded');
+  const luna = gifted('Luna');
+  const blows = [1, 2, 3, 4, 5].map(() => giftHit(luna.sim, luna.hero, luna.enemy));
+  assertNear(blows[3], 160, 0.01, 'the fourth');
+  assert(blows.filter((damage) => damage === 100).length === 4, 'and only the fourth');
+  const drow = gifted('Drow Ranger');
+  assertNear(giftHit(drow.sim, drow.hero, drow.enemy), 100, 0.01, 'too close');
+  drow.enemy.x += 600;
+  assertNear(giftHit(drow.sim, drow.hero, drow.enemy), 130, 0.01, 'from afar');
+  const sven = gifted('Sven');
+  const beside = addDummy(sven.sim, sven.enemy.x + 60, sven.enemy.y);
+  runHooks(sven.sim, sven.hero, 'onAttackLanded', sven.enemy, { damage: 100 }, 100);
+  assert(beside.hp < beside.stats.maxHp && sven.enemy.hp === sven.enemy.stats.maxHp, 'only the one beside');
+});
+
+test('gifts: the ones that answer, and two hedgehogs do not hang the game', () => {
+  const axe = gifted('Axe');
+  const armor = axe.hero.stats.armor;
+  addDummy(axe.sim, axe.hero.x - 90, axe.hero.y);
+  runHooks(axe.sim, axe.hero, 'onStep', 0.1);
+  assertNear(axe.hero.stats.armor, armor + 4, 0.01, 'two enemies');
+  axe.sim.units = [axe.hero];
+  runHooks(axe.sim, axe.hero, 'onStep', 0.1);
+  assertNear(axe.hero.stats.armor, armor, 0.01, 'alone again');
+
+  const shaker = gifted('Earthshaker');
+  shaker.hero.hp = shaker.hero.stats.maxHp * 0.3;
+  applyDamage(shaker.sim, shaker.enemy, shaker.hero, 1, 'pure');
+  assert(shaker.hero.hp > shaker.hero.stats.maxHp * 0.45, 'got up');
+  shaker.hero.hp = shaker.hero.stats.maxHp * 0.3;
+  applyDamage(shaker.sim, shaker.enemy, shaker.hero, 1, 'pure');
+  assert(shaker.hero.hp < shaker.hero.stats.maxHp * 0.31, 'only once');
+
+  const one = gifted('Bristleback');
+  const two = addHero(one.sim, heroByName('Bristleback'), 5, CREEP_TEAM, one.hero.x + 80, one.hero.y);
+  giveGift(two);
+  const hp = one.hero.hp;
+  applyDamage(one.sim, two, one.hero, 200, 'pure');
+  assert(two.hp < two.stats.maxHp && one.hero.hp < hp, 'both hurt');
+});
+
+test('gifts: the ones that add up last the whole game, and the Expedition keeps them', () => {
+  const run = createRun(heroByName('Pudge'), 9);
+  const { sim, hero } = run;
+  const maxHp = hero.stats.maxHp;
+  for (let i = 0; i < 10; i++) applyDamage(sim, hero, addDummy(sim, hero.x + 80, hero.y), 1e9, 'pure');
+  assertNear(hero.stats.maxHp, maxHp + 30, 0.01, 'ten kills');
+  assertNear(loadRun(saveRun(run)).hero.stats.maxHp, maxHp + 30, 0.01, 'after loading');
+});
+
+// ---- The fourth batch ----
+
+test('fissure hits everybody on the line and nobody beside it', () => {
+  const { sim, hero, index } = caster('Earthshaker', 'earthshaker_fissure', 1);
+  const near = addDummy(sim, 600, 500);
+  const far = addDummy(sim, 1150, 520);
+  const beside = addDummy(sim, 700, 800);
+  orderCast(hero, index, { x: 700, y: 500 });
+  runUntil(sim, 2, () => near.flags.stunned && far.flags.stunned, 'both stunned');
+  assert(beside.hp === 5000, 'not the one beside');
+});
+
+test('the totem is for one blow; aftershock shakes with every spell; the echo grows with the crowd', () => {
+  const totem = caster('Earthshaker', 'earthshaker_enchant_totem', 2);
+  const plain = totem.hero.stats.damageMax;
+  const enemy = addDummy(totem.sim, 540, 500);
+  orderCast(totem.hero, totem.index, null);
+  runUntil(totem.sim, 2, () => totem.hero.stats.damageMax > plain * 2, 'the big blow');
+  orderAttack(totem.hero, enemy);
+  runUntil(totem.sim, 4, () => !findMod(totem.hero, 'earthshaker_enchant_totem:totem'), 'used up');
+  assert(totem.hero.stats.damageMax === plain, 'back to normal');
+  const slam = (count) => {
+    const { sim, hero, index } = caster('Earthshaker', 'earthshaker_echo_slam', 1);
+    hero.acquireRange = 0;
+    const crowd = Array.from({ length: count }, (none, i) => addDummy(sim, 650 + 60 * i, 500));
+    orderCast(hero, index, null);
+    runFor(sim, 1);
+    return 5000 - crowd[0].hp;
+  };
+  assert(slam(5) > slam(1) * 2, 'more enemies, more echo');
+  const shake = caster('Earthshaker', 'earthshaker_aftershock', 1);
+  const close = addDummy(shake.sim, 600, 500);
+  runHooks(shake.sim, shake.hero, 'onCast', shake.ability, () => {});
+  assert(close.hp < 5000 && findMod(close, 'earthshaker_aftershock:stun'), 'shaken');
+});
+
+test('quills hurt more each time; the hard back takes less and answers by itself; goo piles up', () => {
+  const { sim, hero, index, ability } = caster('Bristleback', 'bristleback_quill_spray', 1);
+  hero.acquireRange = 0;
+  const enemy = addDummy(sim, 800, 500);
+  const spray = () => {
+    const before = enemy.hp;
+    ability.cooldown = 0;
+    orderCast(hero, index, null);
+    runFor(sim, 0.5);
+    return before - enemy.hp;
+  };
+  const first = spray();
+  assert(first > 0 && spray() > first && findMod(enemy, 'bristleback_quill_spray:quills').stacks === 2, 'more each time');
+  const back = caster('Bristleback', 'bristleback_bristleback', 1);
+  const bully = addDummy(back.sim, 700, 500);
+  assertNear(applyDamage(back.sim, bully, back.hero, 100, 'pure'), 100 * (1 - (MELEE_TOUGHNESS + abilityValue(back.ability, 'side_damage_reduction')) / 100), 0.5, 'less damage');
+  for (let i = 0; i < 8; i++) applyDamage(back.sim, bully, back.hero, 100, 'pure');
+  assert(bully.hp < 5000, 'its own quills');
+  const goo = caster('Bristleback', 'bristleback_viscous_nasal_goo', 1);
+  const target = addDummy(goo.sim, 700, 500);
+  const armor = target.stats.armor;
+  orderCast(goo.hero, goo.index, target);
+  runUntil(goo.sim, 3, () => target.stats.armor < armor, 'softer');
+});
+
+test('the arrow stuns longer from afar; starfall reaches who is around; the leap lands where you aim', () => {
+  const shoot = (x) => {
+    const { sim, hero, index } = caster('Mirana', 'mirana_arrow', 1);
+    hero.acquireRange = 0;
+    const enemy = addDummy(sim, x, 500);
+    orderCast(hero, index, { x, y: 500 });
+    runUntil(sim, 4, () => enemy.flags.stunned, 'the arrow');
+    return findMod(enemy, 'mirana_arrow:stun').duration;
+  };
+  assert(shoot(1300) > shoot(700) + 0.5, 'the further, the longer');
+  const stars = caster('Mirana', 'mirana_starfall', 1);
+  stars.hero.acquireRange = 0;
+  const near = addDummy(stars.sim, 600, 500);
+  const next = addDummy(stars.sim, 900, 500);
+  orderCast(stars.hero, stars.index, null);
+  runFor(stars.sim, 1.2);
+  assert(next.hp < 5000 && near.hp < next.hp, 'one more star on the closest');
+  const leap = caster('Mirana', 'mirana_leap', 1);
+  orderCast(leap.hero, leap.index, { x: 900, y: 500 });
+  runFor(leap.sim, 1.5);
+  assertNear(leap.hero.x, 900, 30, 'there');
+});
+
+test('the pulse hurts and heals; heavy air takes a share, less from a boss; the last shovel counts what is missing', () => {
+  const pulse = caster('Necrophos', 'necrolyte_death_pulse', 1);
+  pulse.hero.hp = 100;
+  const enemy = addDummy(pulse.sim, 600, 500);
+  pulse.hero.acquireRange = 0;
+  orderCast(pulse.hero, pulse.index, null);
+  runFor(pulse.sim, 0.5);
+  assert(enemy.hp < 5000 && pulse.hero.hp > 160, 'both');
+  const air = caster('Necrophos', 'necrolyte_heartstopper_aura', 1);
+  air.hero.acquireRange = 0;
+  const small = addDummy(air.sim, 700, 500);
+  const boss = addDummy(air.sim, 700, 700);
+  boss.creepKind = bossKeys()[0];
+  runFor(air.sim, 5);
+  assertNear((5000 - boss.hp) / (5000 - small.hp), AURA_BOSS_SHARE, 0.01, 'bosses lose less');
+  const shovel = (hp) => {
+    const { sim, hero, index } = caster('Necrophos', 'necrolyte_reapers_scythe', 1);
+    hero.acquireRange = 0;
+    const target = addDummy(sim, 700, 500);
+    target.hp = hp;
+    orderCast(hero, index, target);
+    runFor(sim, 3);
+    return hp - target.hp;
+  };
+  assert(shovel(4000) > 0 && shovel(3000) > shovel(4000) * 1.8, 'the more that is missing');
+});
+
+// ---- The third batch ----
+
+test('toss: the closest enemy flies onto the other one and hurts everybody there', () => {
+  const { sim, hero, index, ability } = caster('Tiny', 'tiny_toss', 2);
+  const near = addDummy(sim, 520, 500, { magicResist: 0 });
+  const far = addDummy(sim, 1000, 500, { magicResist: 0 });
+  orderCast(hero, index, far);
+  runFor(sim, 2.5);
+  assertNear(5000 - near.hp, abilityValue(ability, 'toss_damage'), 1, 'the one thrown');
+  assertNear(5000 - far.hp, abilityValue(ability, 'toss_damage'), 1, 'the one below');
+  assert(distance(near, far) < 200, 'it landed there');
+});
+
+test('the log: longer and wider blows, and it breaks after a few', () => {
+  const { sim, hero, index, ability } = caster('Tiny', 'tiny_tree_grab', 1);
+  const reach = hero.stats.attackRange;
+  const target = addDummy(sim, 600, 500);
+  const beside = addDummy(sim, 700, 560);
+  hero.hp = hero.stats.maxHp;
+  orderCast(hero, index, null);
+  runUntil(sim, 2, () => findMod(hero, 'tiny_tree_grab:log'), 'the log');
+  assert(hero.stats.attackRange === reach + TREE_REACH, 'longer');
+  orderAttack(hero, target);
+  runUntil(sim, 60, () => !findMod(hero, 'tiny_tree_grab:log'), 'it breaks');
+  assert(beside.hp < 5000 && ability.level === 1, 'the one beside gets it too');
+});
+
+test('dragon form: another body, blows from afar that burn several, and back to normal at the end', () => {
+  const { sim, hero, index } = caster('Dragon Knight', 'dragon_knight_elder_dragon_form', 1);
+  const target = addDummy(sim, 750, 500);
+  const beside = addDummy(sim, 850, 560);
+  orderCast(hero, index, null);
+  runUntil(sim, 2, () => findMod(hero, 'dragon_knight_elder_dragon_form:dragon'), 'the change');
+  assert(unitLook(hero) === DB.looks.forms.dragon && hero.stats.projectileSpeed > 0 && hero.stats.attackRange > 400, 'a dragon');
+  orderAttack(hero, target);
+  runUntil(sim, 6, () => beside.hp < 5000, 'the fireball');
+  assert(findMod(beside, 'dragon_knight_elder_dragon_form:burn') && distance(hero, target) > 300, 'from afar, and it burns');
+  runFor(sim, 40);
+  assert(unitLook(hero) === DB.looks.heroes[hero.data.name] && hero.stats.projectileSpeed === 0, 'back to normal');
+});
+
+test('multishot: several waves in front, each arrow stops at the first one, and moving cuts it', () => {
+  const shoot = (cut) => {
+    const { sim, hero, index } = caster('Drow Ranger', 'drow_ranger_multishot', 1);
+    const front = addDummy(sim, 800, 500);
+    const behind = addDummy(sim, 1000, 500);
+    const back = addDummy(sim, 100, 500);
+    orderCast(hero, index, { x: 800, y: 500 });
+    runUntil(sim, 2, () => hero.channel, 'aiming');
+    hero.acquireRange = 0;
+    if (cut) orderMove(hero, 400, 900);
+    runFor(sim, 4);
+    assert(back.hp === 5000, 'nothing behind her back');
+    return { front: 5000 - front.hp, behind: 5000 - behind.hp };
+  };
+  const whole = shoot(false);
+  assert(whole.front > 0 && whole.front > whole.behind, `${whole.front} and ${whole.behind}`);
+  assert(shoot(true).front === 0, 'cut before the first wave');
+});
+
+test('gust pushes and silences; marksmanship adds damage no armor stops', () => {
+  const gust = caster('Drow Ranger', 'drow_ranger_wave_of_silence', 1);
+  const enemy = addDummy(gust.sim, 600, 500);
+  orderCast(gust.hero, gust.index, { x: 700, y: 500 });
+  runUntil(gust.sim, 2, () => enemy.flags.silenced, 'silenced');
+  runFor(gust.sim, 1);
+  assert(enemy.x > 750, `pushed to ${enemy.x}`);
+  const shot = caster('Drow Ranger', 'drow_ranger_marksmanship', 1);
+  const target = addDummy(shot.sim, 700, 500);
+  const c = { sim: shot.sim, caster: shot.hero, ability: shot.ability };
+  const before = target.hp;
+  runHooks(shot.sim, shot.hero, 'onAttackLanded', target, { damage: 0, pierce: true });
+  assertNear(before - target.hp, abilityValue(c.ability, 'bonus_damage'), 0.01, 'in full');
+});
+
+test('blink never goes past its range; the scream reaches everybody around; the wave is pure', () => {
+  const blink = caster('Queen of Pain', 'queenofpain_blink', 1);
+  orderCast(blink.hero, blink.index, { x: 900, y: 500 });
+  runUntil(blink.sim, 2, () => blink.hero.x > 850, 'there at once');
+  const scream = caster('Queen of Pain', 'queenofpain_scream_of_pain', 1);
+  const around = [addDummy(scream.sim, 600, 500, { magicResist: 0 }), addDummy(scream.sim, 400, 800, { magicResist: 0 }), addDummy(scream.sim, 1200, 500)];
+  scream.hero.baseStats.spellAmp = -scream.hero.stats.spellAmp;
+  recomputeStats(scream.hero);
+  orderCast(scream.hero, scream.index, null);
+  runFor(scream.sim, 1.2);
+  assertNear(5000 - around[0].hp, abilityValue(scream.ability, 'damage'), 0.5, 'close');
+  assert(around[1].hp < 5000 && around[2].hp === 5000, 'only the ones in reach');
+  const wave = caster('Queen of Pain', 'queenofpain_sonic_wave', 1);
+  const tough = addDummy(wave.sim, 700, 500, { magicResist: 90 });
+  orderCast(wave.hero, wave.index, { x: 700, y: 500 });
+  runFor(wave.sim, 2);
+  assert(5000 - tough.hp > 300, `${5000 - tough.hp}`);
+});
+
+test('the computer blinks away only when it is hurt and has somebody on top', () => {
+  const game = createGame(heroByName('Queen of Pain'), 8);
+  const { hero } = game;
+  hero.abilities = [];
+  addAbility(hero, 'queenofpain_blink');
+  hero.abilities[0].level = 1;
+  addTestCreep(game.sim, hero.x + 120, hero.y, { maxHp: 900 });
+  assert(castDecision(game, hero.abilities[0]) === null, 'healthy: it stays');
+  hero.hp = hero.stats.maxHp * 0.3;
+  const { target } = castDecision(game, hero.abilities[0]);
+  assert(distance(target, hero) > 600, 'far away');
+});
+
+// ---- The second batch: what is new in each hero ----
+
+// A hero that stands still, with one ability at this level and all the mana it needs.
+function caster(name, key, level, x = 400, y = 500) {
+  const sim = createSim(7);
+  const hero = addTestHero(sim, name, 10, x, y, HERO_TEAM);
+  hero.acquireRange = 0;
+  const index = teach(hero, key, level);
+  fillMana(hero);
+  return { sim, hero, index, ability: hero.abilities[index] };
+}
+
+test('the hook flies past where you aim, catches only the first one, and drags it next to you', () => {
+  const { sim, hero, index, ability } = caster('Pudge', 'pudge_meat_hook', 2);
+  const near = addDummy(sim, 1100, 500);
+  const far = addDummy(sim, 1400, 500);
+  orderCast(hero, index, { x: 700, y: 500 });
+  runFor(sim, 2.5);
+  assertNear(5000 - near.hp, abilityValue(ability, 'damage'), 0.01, 'pure damage');
+  assert(distance(hero, near) < hero.radius + near.radius + 40, `dragged to ${distance(hero, near)}`);
+  assert(far.hp === 5000 && far.x > 1300, 'the one behind is untouched');
+});
+
+test('rot hurts and slows who is close, costs you life, but never kills you nor works alone', () => {
+  const { sim, hero } = caster('Pudge', 'pudge_rot', 4);
+  hero.baseStats.hpRegen = 0;
+  recomputeStats(hero);
+  const full = hero.hp;
+  runFor(sim, 1);
+  assert(hero.hp === full, 'nothing with nobody around');
+  const enemy = addDummy(sim, 550, 500, { magicResist: 0 });
+  runFor(sim, 1);
+  assert(enemy.hp < 5000 && findMod(enemy, 'pudge_rot:slow') && hero.hp < full, 'it hurts both');
+  hero.hp = 3;
+  runFor(sim, 2);
+  assert(!hero.dead && hero.hp >= 1, 'it does not kill');
+});
+
+test('dismember holds the enemy and heals you with the damage; a stun cuts it', () => {
+  const { sim, hero, index } = caster('Pudge', 'pudge_dismember', 1);
+  const enemy = addDummy(sim, 520, 500, { magicResist: 0 });
+  hero.hp = 100;
+  orderCast(hero, index, enemy);
+  runUntil(sim, 2, () => hero.channel, 'the grab');
+  runFor(sim, 1);
+  assert(enemy.flags.stunned && hero.hp > 180 && enemy.hp < 5000, 'held and eaten');
+  const other = addTestHero(sim, 'Sven', 1, 900, 900, CREEP_TEAM);
+  other.acquireRange = 0;
+  stun({ sim, caster: other, ability: { key: 'test' } }, hero, 0.5);
+  runFor(sim, 0.6);
+  assert(!hero.channel && !enemy.flags.stunned, 'let go');
+});
+
+test("the shell blocks part of each attack, half against creeps, and a fifth always gets in", () => {
+  const { hero, index } = caster('Tidehunter', 'tidehunter_kraken_shell', 4);
+  const block = abilityValue(hero.abilities[index], 'damage_reduction');
+  assert(hero.stats.damageBlock === block, 'it is always on');
+  assert(blockedDamage({ kind: 'hero' }, hero, 200) === 200 - block, 'in full against heroes');
+  assert(blockedDamage({ kind: 'creep' }, hero, 200) === 200 - block / 2, 'half against creeps');
+  assertNear(blockedDamage({ kind: 'hero' }, hero, 10), 2, 1e-9, 'a fifth gets in');
+  assert(blockedDamage({ kind: 'hero' }, { stats: {} }, 10) === 10, 'nobody else blocks');
+});
+
+test('ravage reaches the near ones first and stuns them all', () => {
+  const { sim, hero, index } = caster('Tidehunter', 'tidehunter_ravage', 1);
+  const near = addDummy(sim, 600, 500);
+  const far = addDummy(sim, 1500, 500);
+  orderCast(hero, index, null);
+  runUntil(sim, 3, () => near.flags.stunned, 'the near one');
+  assert(!far.flags.stunned, 'the far one, later');
+  runUntil(sim, 3, () => far.flags.stunned, 'the far one');
+});
+
+test('the blade spin cannot be stunned; the bonfire heals only close to it', () => {
+  const spin = caster('Juggernaut', 'juggernaut_blade_fury', 1);
+  const enemy = addDummy(spin.sim, 520, 500, { magicResist: 0 });
+  orderCast(spin.hero, spin.index, null);
+  runFor(spin.sim, 1.05);
+  assertNear(5000 - enemy.hp, 85, 18, 'its damage per second');
+  assert(stun({ sim: spin.sim, caster: enemy, ability: { key: 'test' } }, spin.hero, 1) === null, 'immune');
+  const fire = caster('Juggernaut', 'juggernaut_healing_ward', 4);
+  fire.hero.baseStats.hpRegen = 0;
+  recomputeStats(fire.hero);
+  fire.hero.hp = 100;
+  orderCast(fire.hero, fire.index, null);
+  runFor(fire.sim, 2.5);
+  const warm = fire.hero.hp;
+  assert(warm > 100 + fire.hero.stats.maxHp * 0.07, 'healed');
+  fire.hero.x += 900;
+  runFor(fire.sim, 1);
+  assert(fire.hero.hp === warm, 'not from afar');
+});
+
+test('the thousand cuts jump around untouchable, and stop when nobody is left', () => {
+  const { sim, hero, index } = caster('Juggernaut', 'juggernaut_omni_slash', 1);
+  const one = addDummy(sim, 700, 500);
+  const two = addDummy(sim, 900, 500);
+  orderCast(hero, index, one);
+  runUntil(sim, 2, () => findMod(hero, 'juggernaut_omni_slash:slashes'), 'the first cut');
+  const before = hero.hp;
+  applyDamage(sim, one, hero, 500, 'pure');
+  assert(hero.hp >= before, 'nothing hurts');
+  runFor(sim, 2);
+  assert(one.hp < 5000 && two.hp < 5000, 'both were cut');
+  applyDamage(sim, hero, one, 1e9, 'pure');
+  applyDamage(sim, hero, two, 1e9, 'pure');
+  runFor(sim, 1);
+  assert(!findMod(hero, 'juggernaut_omni_slash:slashes'), 'it ends alone');
+});
+
+test('overpower lasts a number of blows, and fury swipes hurt more each time, up to a limit', () => {
+  const claws = caster('Ursa', 'ursa_overpower', 1);
+  const enemy = addDummy(claws.sim, 520, 500);
+  orderCast(claws.hero, claws.index, null);
+  runUntil(claws.sim, 2, () => findMod(claws.hero, 'ursa_overpower:claws'), 'the claws');
+  orderAttack(claws.hero, enemy);
+  let blows = 0;
+  for (let t = 0; t < 4 && findMod(claws.hero, 'ursa_overpower:claws'); t += TEST_STEP) {
+    const before = enemy.hp;
+    stepSim(claws.sim, TEST_STEP);
+    if (enemy.hp < before) blows++;
+  }
+  assert(blows === abilityValue(claws.ability, 'max_attacks'), `${blows} quick blows`);
+  const fury = caster('Ursa', 'ursa_fury_swipes', 4);
+  const bag = addDummy(fury.sim, 520, 500, { maxHp: 1e6 });
+  orderAttack(fury.hero, bag);
+  runFor(fury.sim, 40);
+  assert(findMod(bag, 'ursa_fury_swipes:wounds').stacks === FURY_SWIPES_MAX, 'up to the limit');
+});
+
+test('the dragon fire burns everyone on its line once, and the soul speeds up with each spell', () => {
+  const { sim, hero, index, ability } = caster('Lina', 'lina_dragon_slave', 1);
+  teach(hero, 'lina_fiery_soul', 1);
+  const line = [addDummy(sim, 700, 500), addDummy(sim, 1200, 500)];
+  const aside = addDummy(sim, 900, 900);
+  const speed = hero.stats.attackSpeed;
+  orderCast(hero, index, { x: 600, y: 500 });
+  runFor(sim, 2);
+  const damage = 5000 - line[0].hp;
+  assert(damage > 0 && Math.abs(5000 - line[1].hp - damage) < 0.01, 'the same to each, once');
+  assert(damage < abilityValue(ability, 'dragon_slave_damage') * 1.5 && aside.hp === 5000, 'not twice, not the one aside');
+  assert(hero.stats.attackSpeed > speed, 'faster');
+});
+
+test('the snowball bounces back and forth between two, stronger each time', () => {
+  const { sim, hero, index, ability } = caster('Lich', 'lich_chain_frost', 1);
+  const one = addDummy(sim, 700, 500, { maxHp: 1e6 });
+  const two = addDummy(sim, 900, 500, { maxHp: 1e6 });
+  orderCast(hero, index, one);
+  runFor(sim, 10);
+  assert(1e6 - one.hp > abilityValue(ability, 'damage') * 2 && 1e6 - two.hp > abilityValue(ability, 'damage') * 2, 'each was hit several times');
+  assert(!sim.projectiles.length, 'and it ends');
+});
+
+test('the evil eye pulls the enemy towards you and gives you mana', () => {
+  const { sim, hero, index } = caster('Lich', 'lich_sinister_gaze', 4);
+  const enemy = addDummy(sim, 900, 500);
+  hero.mana = 1000;
+  orderCast(hero, index, enemy);
+  runUntil(sim, 2, () => hero.channel, 'the gaze');
+  const mana = hero.mana;
+  runFor(sim, 1.5);
+  assert(enemy.flags.stunned && enemy.x < 800, `at ${enemy.x}`);
+  assert(hero.mana > mana + 1000, 'mana back');
 });
 
 // ---- Draft ----
@@ -734,7 +1424,7 @@ test('the draft: the match waits while 8 different abilities are on offer (16 fr
   assert(levelUpAbility(game.hero, 0) && abilityHotkeys(game.hero.abilities).every(Boolean), 'drafted abilities can be levelled and have keys');
 });
 
-test('the draft: five picks, before rounds 1, 1, 3, 6 and 9', () => {
+test('the draft: five picks, before rounds 1, 1, 2, 4 and 6', () => {
   const game = createGame(heroByName('Luna'), 5);
   const pickedBefore = [];
   for (let round = 0; round < 15; round++) {
@@ -746,7 +1436,7 @@ test('the draft: five picks, before rounds 1, 1, 3, 6 and 9', () => {
       stepGame(game, TEST_STEP);
     }
   }
-  assert(pickedBefore.join(',') === '1,1,3,6,9', `picked before rounds ${pickedBefore}`);
+  assert(pickedBefore.join(',') === '1,1,2,4,6', `picked before rounds ${pickedBefore}`);
   assert(new Set(game.hero.abilities.map((ability) => ability.key)).size === 5, 'five different abilities');
 });
 
@@ -761,7 +1451,7 @@ test('the draft: the same seed offers the same abilities', () => {
 });
 
 test('the draft screen: one card per option, none overlapping', () => {
-  const canvas = { width: 1280, height: 720 };
+  const canvas = { width: 1280, height: 804 };
   const game = createGame(heroByName('Sven'), 5);
   stepGame(game, TEST_STEP);
   const cards = draftCards(canvas, game);
@@ -846,7 +1536,7 @@ test('shop: no gold or no room stops a purchase, and selling pays half', () => {
   assert(buyItem(sven, 'chainmail') === 'full' && sven.items.length === INVENTORY_SIZE, 'no room for a seventh');
   assert(buyItem(sven, 'lesser_crit') === null && sven.items.length === 5, 'a recipe that frees slots still fits');
   const gold = sven.gold;
-  assert(sellItem(sven, 0) && sven.gold === gold + Math.floor(itemCost('blades_of_attack') / 2), 'half price back');
+  assert(sellItem(sven, sven.items.find((item) => item.key === 'blades_of_attack').slot) && sven.gold === gold + Math.floor(itemCost('blades_of_attack') / 2), 'half price back');
   assert(!sellItem(sven, 9), 'nothing to sell in an empty slot');
 });
 
@@ -855,6 +1545,7 @@ test('items: lifesteal heals with every hit', () => {
   const sven = richHero(sim, 'Sven', 500, 500);
   buyItem(sven, 'lifesteal');
   sven.baseStats.hpRegen = 0;
+  recomputeStats(sven);
   sven.hp = 100;
   const creep = addDummy(sim, 560, 500);
   orderAttack(sven, creep);
@@ -887,7 +1578,7 @@ test('items: Kaya makes abilities hit harder', () => {
   const creep = addDummy(sim, 800, 500);
   orderCast(zeus, index, creep);
   runUntil(sim, 3, () => creep.hp < 5000, 'the bolt');
-  assertNear(5000 - creep.hp, abilityValue(zeus.abilities[index], 'damage') * 1.1, 0.01, '10% more damage');
+  assertNear(5000 - creep.hp, abilityValue(zeus.abilities[index], 'damage') * (1.1 + 16 * SPELL_AMP_PER_INT / 100), 0.01, '10% more damage, plus its 16 intelligence');
 });
 
 test('items: actives cost mana, have a cooldown and do their thing', () => {
@@ -913,7 +1604,7 @@ test('items: actives cost mana, have a cooldown and do their thing', () => {
   const lifesteal = sven.stats.lifesteal;
   assert(lifesteal === 25 + 22, 'lifesteal from two items adds up');
   assert(useItem(sim, sven, 3) === null && sven.stats.lifesteal === lifesteal + 145, 'Satanic raises lifesteal');
-  assert(heroEffects(sven).some((effect) => effect.text === 'Black King Bar'), 'effects are listed by item name');
+  assert(heroEffects(sven).some((effect) => effect.text === DB.names.items.black_king_bar), 'effects are listed by item name');
   runFor(sim, 10);
   assert(!sven.flags.immune && castProblem(sven, bolt) === null && sven.stats.lifesteal === lifesteal, 'everything wears off');
   sven.mana = 0;
@@ -934,8 +1625,8 @@ test('items: Power Treads feed the main attribute', () => {
   assertNear(sniper.stats.moveSpeed, before[3] + 45, 1e-9, 'ranged speed');
 });
 
-test('all 25 items of the batch can be bought, used and fought with', () => {
-  assert(DB.batch.items.length === 25, `the batch has ${DB.batch.items.length} items`);
+test('all 28 items of the batch can be bought, used and fought with', () => {
+  assert(DB.batch.items.length === 28, `the batch has ${DB.batch.items.length} items`);
   for (const name of ['Sven', 'Sniper']) {
     for (const key of DB.batch.items) {
       try {
@@ -981,7 +1672,7 @@ test('the shop only opens between rounds', () => {
 });
 
 test('the shop and the inventory fit on screen without covering the rest', () => {
-  const canvas = { width: 1280, height: 720 };
+  const canvas = { width: 1280, height: 804 };
   const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
   const hero = addTestHero(createSim(1), 'Sniper', 1, 500, 500);
   addAbility(hero, 'sven_warcry');
@@ -990,8 +1681,10 @@ test('the shop and the inventory fit on screen without covering the rest', () =>
   const slots = inventorySlots(canvas);
   const button = shopButton(canvas);
   const panel = shopPanelRect(canvas);
-  const cards = shopCards(canvas);
-  assert(slots.length === INVENTORY_SIZE && cards.length === 25 + BOOK_KINDS.length + 2, 'six slots, 25 items, the books and Aghanim');
+  const cards = shopCards(canvas, 'built').concat(shopCards(canvas, 'parts'));
+  assert(slots.length === INVENTORY_SIZE && cards.length === 28 + BOOK_KINDS.length + 2, 'six slots, 28 items, the books and Aghanim');
+  assert(new Set(cards.map((card) => card.key)).size === cards.length, 'every card in one tab only');
+  for (const tab of shopTabButtons(canvas)) assert(!cards.some((card) => overlap(tab, card)), 'the tabs clear of the cards');
   for (const slot of slots) {
     assert(slot.x + slot.width <= canvas.width && slot.y + slot.height <= canvas.height, 'inventory on screen');
     assert(!bar.some((other) => overlap(slot, other) || overlap(slot, other.plus)), 'inventory clear of the ability bar');
@@ -1165,7 +1858,7 @@ test('computer: walks to the wave and clears round 1 by itself', () => {
     stepGame(game, TEST_STEP);
   }
   assert(game.round === 2 && game.phase !== 'lost', `round ${game.round}, ${game.phase}`);
-  assert(game.hero.abilities.length === 2, 'it drafted');
+  assert(game.hero.abilities.length === 3, 'it drafted');
 });
 
 test('computer: shops along its list, builds items from their parts and keeps its reserve', () => {
@@ -1175,11 +1868,11 @@ test('computer: shops along its list, builds items from their parts and keeps it
   game.hero.gold = 3000;
   aiShop(game, brain);
   const owned = () => game.hero.items.map((item) => item.key).sort().join(',');
-  assert(owned() === 'broadsword,power_treads', `bought ${owned()}`);
-  assert(game.hero.gold === 600, `gold left ${game.hero.gold}`);
-  game.hero.gold += 300;
+  assert(owned() === 'claymore,power_treads', `bought ${owned()}`);
+  assert(game.hero.gold === 3000 - DB.items.power_treads.cost - DB.items.claymore.cost, `gold left ${game.hero.gold}`);
+  game.hero.gold = 1000;
   aiShop(game, brain);
-  assert(owned() === 'mask_of_madness,power_treads', `then ${owned()}: the broadsword went into the mask`);
+  assert(owned() === 'lesser_crit,power_treads', `then ${owned()}: the claymore went into the crit`);
 
   const saver = aiArena('Sven', 3);
   Object.assign(saver.brain, { style: 'fighter', money: 'saver' });
@@ -1224,7 +1917,7 @@ test('match: the same seed plays the same match', () => {
 });
 
 test('the players table and the rival panel fit on screen without covering the rest', () => {
-  const canvas = { width: 1280, height: 720 };
+  const canvas = { width: 1280, height: 804 };
   const match = createMatch(heroByName('Zeus'), 10);
   const rows = playerTableRows(canvas, match);
   assert(rows.length === 8 && rows[0].player.place === null, 'one row per player');
@@ -1302,7 +1995,8 @@ test('duels: the duelists skip their wave, fight each other in a shared arena, t
   assert(duel.oddsA > 0 && duel.oddsA < 1, 'the odds when it started are kept for the bench');
   assert(playerState(match, a) === 'duel', 'the table says they are in a duel');
   const goldBefore = [a, b].map((player) => player.game.hero.gold);
-  runUntilDuel(match, 'done');
+  // Its own state: the next duel can be announced in the very same step.
+  runMatchUntil(match, () => duel.state === 'done', 400);
   const result = duel.result;
   assert(result && [a, b].includes(result.winner) && result.loser !== result.winner, 'one wins');
   [a, b].forEach((player, i) => {
@@ -1391,7 +2085,7 @@ test('computer bettors: only those watching, once, between 50 and half their gol
 });
 
 test('duels on screen: you fight your own duel, and the betting panel fits without covering the rest', () => {
-  const canvas = { width: 1280, height: 720 };
+  const canvas = { width: 1280, height: 804 };
   const match = createMatch(heroByName('Axe'), 36);
   const duel = runUntilDuel(match, 'betting');
   const human = humanPlayer(match);
@@ -1434,40 +2128,23 @@ test('Aegis: dying to the wave spends one and you come back with an advantage; w
   const hero = game.hero;
   assert(game.phase === 'fight' && !hero.dead && hero.aegis === 1, 'back in the fight with one less');
   assert(hero.hp === hero.stats.maxHp && hero.mana === hero.stats.maxMana, 'full health and mana');
-  assert(hero.stats.damageTakenPct === AEGIS_ADVANTAGE.damageTakenPct && hero.stats.damageDealtPct === AEGIS_ADVANTAGE.damageDealtPct, 'the advantage');
+  assert(hero.stats.damageTakenPct === hero.baseStats.damageTakenPct + AEGIS_ADVANTAGE.damageTakenPct && hero.stats.damageDealtPct === AEGIS_ADVANTAGE.damageDealtPct, 'the advantage');
   const hp = hero.hp;
   applyDamage(game.sim, null, hero, 100, 'pure');
-  assertNear(hp - hero.hp, 100 * (1 + AEGIS_ADVANTAGE.damageTakenPct / 100), 0.01, 'takes less damage');
+  assertNear(hp - hero.hp, 100 * (1 + hero.stats.damageTakenPct / 100), 0.01, 'takes less damage');
   for (let t = 0; t < AEGIS_ADVANTAGE.duration + 0.1; t += TEST_STEP) stepArena(game, TEST_STEP);
-  assert(!findMod(hero, 'aegis') && hero.stats.damageTakenPct === 0, 'the advantage wears off');
+  assert(!findMod(hero, 'aegis') && hero.stats.damageTakenPct === hero.baseStats.damageTakenPct, 'the advantage wears off');
   killHero(game);
   assert(hero.aegis === 0 && game.phase === 'fight', 'the second one');
   killHero(game);
   assert(game.phase === 'lost', 'then you are out');
 });
 
-test('curse marks (D8): 7% more damage taken, 7% less dealt and less gold, at most 3, and they stay', () => {
-  const sim = createSim(42);
-  const hero = addTestHero(sim, 'Axe', 5, 500, 500);
-  const creep = addTestCreep(sim, 600, 500, STILL_CREEP);
-  hero.aegis = 0;
-  hero.curses = 0;
-  assert(punishLoser(hero) === 'curse' && punishLoser(hero) === 'curse' && hero.curses === 2, 'a mark when no Aegis is left');
-  assert(hero.stats.damageTakenPct === 14 && hero.stats.damageDealtPct === -14, 'stats');
-  const hp = hero.hp;
-  applyDamage(sim, creep, hero, 100, 'pure');
-  assertNear(hp - hero.hp, 114, 0.01, 'takes more');
-  const creepHp = creep.hp;
-  applyDamage(sim, hero, creep, 50, 'pure');
-  assertNear(creepHp - creep.hp, 43, 0.01, 'deals less');
-  assertNear(goldFactor(hero), 0.86, 1e-9, 'earns less');
-  punishLoser(hero);
-  assert(punishLoser(hero) === 'out' && hero.curses === CURSE.max, 'at most 3; one more loss knocks you out');
-  refreshPassives(hero);
-  moveHero(hero, createSim(43), 99, CREEP_TEAM, 0, 0);
-  assert(hero.stats.damageTakenPct === 21, 'the marks survive a trip to the duel arena');
+test('final stretch: losing a duel costs an Aegis, and without one you are out', () => {
+  const hero = addTestHero(createSim(42), 'Axe', 5, 500, 500);
   hero.aegis = 1;
-  assert(punishLoser(hero) === 'aegis' && hero.aegis === 0, 'an Aegis goes first');
+  assert(punishLoser(hero) === 'aegis' && hero.aegis === 0, 'the Aegis goes first');
+  assert(punishLoser(hero) === 'out', 'then the match');
 });
 
 test('final stretch: losing a duel costs nothing with more than 3 alive; with 3 it costs an Aegis', () => {
@@ -1497,15 +2174,16 @@ test('the end: falling together shares the place; the win goes to the last one s
 test('the closing screen: everyone in order, and your gold adds up by where it came from', () => {
   const match = createMatch(heroByName('Zeus'), 47);
   const human = humanPlayer(match);
-  runMatchUntil(match, () => match.round >= 4 && match.phase === 'prep', 600);
+  human.game.hero.aegis = 99;
+  runMatchUntil(match, () => match.round >= 4 && match.phase === 'prep', 900);
   const income = human.game.income;
   const total = income.creeps + income.rounds + income.duels + income.bets;
   assert(human.game.hero.gold === GOLD.start + total, `gold ${human.game.hero.gold} vs ${GOLD.start} + ${total}`);
   assert(income.creeps > 0 && income.rounds > 0, 'creeps and rounds paid');
   const lines = podiumLines(match);
   assert(lines.length === 8 && lines.every((line) => line.text.includes(line.player.name)), 'one line per player');
-  assert(incomeText(human.game).startsWith('creeps '), incomeText(human.game));
-  const canvas = { width: 1280, height: 720 };
+  assert(incomeText(human.game).startsWith('bichos '), incomeText(human.game));
+  const canvas = { width: 1280, height: 804 };
   assert(213 + lines.length * 30 + 20 < canvas.height - 60, 'the podium fits above the last line');
 });
 
@@ -1516,7 +2194,7 @@ test('waves: the same for everyone each round, 1 to 3 kinds, heavy every 5 round
     const wave = waveForRound(round);
     assert(JSON.stringify(wave) === JSON.stringify(waveForRound(round)), `round ${round} changes`);
     if (isRoshanRound(round)) {
-      assert(wave.length === 1 && wave[0].key === 'roshan' && wave[0].count === 1, `round ${round}: Roshan alone`);
+      assert(wave.length === 1 && creepType(wave[0].key).boss && wave[0].count === 1, `round ${round}: the boss alone`);
       continue;
     }
     assert(wave.every((entry) => !creepType(entry.key).boss), `round ${round}: a boss in a normal wave`);
@@ -1531,13 +2209,12 @@ test('waves: the same for everyone each round, 1 to 3 kinds, heavy every 5 round
   for (const key of Object.keys(DB.waves.types)) assert(creepType(key).name && creepType(key).plural, key + ' needs a name and a plural');
 });
 
-test('waves: creeps grow fast until round 10, slower to 20, and without a ceiling after; magic resistance from 60', () => {
-  const step = (round) => creepGrowth(round + 1) - creepGrowth(round);
+test('waves: creeps grow every round, without a ceiling, and only some resist magic', () => {
   assert(creepGrowth(1) === 1, 'round 1 is the base');
-  assert(step(5) > step(15), 'slower after round 10');
-  assert(creepGrowth(80) > creepGrowth(60) * 2, 'no ceiling');
+  for (let round = 1; round < 60; round++) assert(creepGrowth(round + 1) > creepGrowth(round), `stronger after round ${round}`);
+  assert(creepGrowth(40) > creepGrowth(30) * 2, 'no ceiling');
   const type = creepType('melee');
-  assert(creepStats(type, 59).magicResist === 0 && creepStats(type, 60).magicResist === CREEP_GROWTH.magicResist, 'resists magic from 60');
+  assert(creepStats(type, 60).magicResist === 0, 'magic never stops working');
   assert(creepStats(creepType('spider'), 20).magicResist === 50, 'the spider always resists');
   assert(creepBounty(type, 1) === type.bounty && creepBounty(type, 30) > type.bounty, 'bounties grow');
 });
@@ -1560,8 +2237,37 @@ test('waves: centaurs stun on hit sometimes, and the exploding bug hurts whoever
   far.team = HERO_TEAM;
   const hp = hero.hp;
   applyDamage(game.sim, hero, bug, 1e9, 'pure');
-  const expected = creepType('baneling').explode.damage * creepGrowth(12) * (1 - hero.stats.magicResist / 100);
+  const expected = creepType('baneling').explode.damage * creepGrowth(12) * (1 - hero.stats.magicResist / 100) * (1 + hero.baseStats.damageTakenPct / 100);
   assertNear(hp - hero.hp, expected, 0.01, 'explosion damage');
+});
+
+test('waves: late creeps: one heals the rest, one splits in two, one fires them up', () => {
+  const game = createGame(heroByName('Sven'), 63);
+  game.phase = 'fight';
+  game.round = 16;
+  const { sim, hero } = game;
+  hero.stats.maxHp = hero.hp = 1e6;
+  const healer = addCreep(game, 'healer', 300, 300);
+  const hurt = addCreep(game, 'golem', 400, 300);
+  hurt.hp = hurt.stats.maxHp / 2;
+  BOSS_POWERS.mend(game, healer, creepType('healer').powers.mend);
+  assertNear(hurt.hp / hurt.stats.maxHp, 0.5 + creepType('healer').powers.mend.percent / 100, 0.001, 'healed');
+  stun({ sim, caster: hero, ability: { key: 'test' } }, healer, 5);
+  const before = hurt.hp;
+  BOSS_POWERS.mend(game, healer, creepType('healer').powers.mend);
+  assert(hurt.hp === before, 'not while stunned');
+
+  const plain = hurt.stats.damageMax;
+  const leader = addCreep(game, 'bannerman', 350, 350);
+  BOSS_POWERS.rally(game, leader, creepType('bannerman').powers.rally);
+  assert(hurt.stats.damageMax > plain, 'hits harder');
+
+  const alive = creepsAlive(game);
+  const mourner = addCreep(game, 'mourner', 900, 300);
+  applyDamage(sim, hero, mourner, 1e9, 'pure');
+  assert(creepsAlive(game) === alive + 2, `${creepsAlive(game) - alive} left`);
+  assert(sim.units.filter((unit) => unit.creepKind === 'wisp' && unit.bounty === 0).length === 2, 'two, and they pay nothing');
+  for (let round = 1; round <= 90; round++) assert(waveForRound(round).every((entry) => !creepType(entry.key).called), 'never in a wave by itself');
 });
 
 test('waves: after 50 seconds the creeps enrage: faster, harder, and no more stuns or slows', () => {
@@ -1594,13 +2300,13 @@ test('round prize: by finishing place, the duelists as in the middle, a wave end
   assert(pay(0) === 500 && pay(7) === 50, 'round 1 goes from 500 to 50');
 });
 
-test('final two (user decision): losing a duel with no Aegis and every mark knocks you out', () => {
+test('final two: losing a duel with no Aegis knocks you out', () => {
   const match = createMatch(null, 64);
   const duel = runUntilDuel(match, 'fighting');
   for (const player of match.players) {
     if (!isDuelist(duel, player)) player.game.phase = 'lost';
   }
-  Object.assign(duel.b.game.hero, { aegis: 0, curses: CURSE.max });
+  Object.assign(duel.b.game.hero, { aegis: 0 });
   finishDuel(match, 'a');
   assert(duel.result.penalty === 'out' && duel.b.game.phase === 'lost', 'out');
   stepMatch(match, TEST_STEP);
@@ -1629,8 +2335,13 @@ test('bans: each rival bans a different ability, you ban one more or pass, and t
   assert(setup.step === 'ban' && setup.aiBans.length === 7, `rival bans: ${setup.aiBans.length}`);
   assert(new Set(setup.aiBans).size === 7, 'no ability banned twice');
   assert(setup.aiBans.every((key) => draftPool().includes(key)), 'bans come from the batch');
-  assert(AI_BAN_TARGETS.every((key) => setup.aiBans.includes(key)) || setup.aiBans.every((key) => AI_BAN_TARGETS.includes(key)),
-    'rivals go for the strongest first');
+  // The strongest fall more often, but not always: every ability gets its matches.
+  const times = new Map(draftPool().map((key) => [key, 0]));
+  for (let seed = 0; seed < 200; seed++) for (const key of createSetup(seed).aiBans) times.set(key, times.get(key) + 1);
+  const average = (keys) => keys.reduce((sum, key) => sum + times.get(key), 0) / keys.length;
+  const strong = average(AI_BAN_TARGETS);
+  assert(strong > 1.7 * average(draftPool().filter((key) => !AI_BAN_TARGETS.includes(key))), 'the strongest are banned more');
+  assert(strong < 120, `and are still played: banned in ${strong} of 200`);
   assert(!setupBan(setup, setup.aiBans[0]), 'one already banned cannot be chosen');
   const mine = draftPool().find((key) => !setup.aiBans.includes(key));
   assert(setupBan(setup, mine) && setup.step === 'hero', 'your ban moves on to the hero');
@@ -1638,7 +2349,7 @@ test('bans: each rival bans a different ability, you ban one more or pass, and t
   assert(setupBans(setup).length === 8 && setupBans(setup).includes(mine), 'eight bans in all');
   const passed = createSetup(32);
   assert(setupBan(passed, null) && setupBans(passed).length === 7, 'you can pass');
-  assert(!heroBansActive(), 'decision D10: no hero bans with 10 heroes');
+  assert(!heroBansActive(), 'decision D10: no hero bans with 24 heroes');
   // A match of 8 computer players bans 8.
   assert(createMatch(null, 33).bannedAbilities.length === 8, 'eight bans without a human');
 });
@@ -1722,45 +2433,47 @@ test('Battle Hunger: slows only while the target has its back to Axe', () => {
 
 // ---- Roshan (decision D9) ----
 
-test('Roshan: alone every 10 rounds, stronger each time, announced, and no duel that round', () => {
-  for (const round of [10, 20, 30, 60]) assert(isRoshanRound(round), `round ${round}`);
-  for (const round of [1, 5, 9, 15, 25]) assert(!isRoshanRound(round), `round ${round}`);
+test('the boss: alone every 6 rounds, stronger each time, announced, and no duel that round', () => {
+  for (const round of [6, 12, 18, 30]) assert(isRoshanRound(round), `round ${round}`);
+  for (const round of [1, 5, 9, 15, 25, 10]) assert(!isRoshanRound(round), `round ${round}`);
   const type = creepType('roshan');
-  assert(creepStats(type, 20).maxHp > creepStats(type, 10).maxHp, 'stronger each time');
-  assert(creepStats(type, 20).maxHp > creepStats(creepType('golem'), 20).maxHp * creepStats(type, 10).maxHp / creepStats(creepType('golem'), 10).maxHp, 'it grows faster than the creeps');
-  assert(waveText(waveForRound(10)) === 'Roshan', waveText(waveForRound(10)));
+  assert(creepStats(type, 12).maxHp > creepStats(type, 6).maxHp, 'stronger each time');
+  assert(creepStats(type, 30, RUN.slope).maxHp < creepStats(type, 30).maxHp, 'the Expedition climbs a gentler slope');
+  assert(waveText(waveForRound(30)) === creepType('roshan').name, waveText(waveForRound(30)));
   const match = createMatch(null, 41);
-  match.round = 9;
-  assert(!duelRoundFor(match), 'round 10 has no duel');
-  match.round = 10;
-  assert(duelRoundFor(match), 'round 11 has one again');
-  // Played: the break before round 10 announces no duel.
+  match.round = 5;
+  assert(!duelRoundFor(match), 'round 6 has no duel');
+  match.round = 6;
+  assert(duelRoundFor(match), 'round 7 has one again');
+  // Played: the break before round 6 announces no duel.
   const other = createMatch(null, 42);
-  other.round = 9;
+  other.round = 5;
   startBreak(other);
   assert(!other.duel || other.duel.state !== 'betting', 'nobody announced for the duel');
   assert(other.timer === PREP_TIME, 'a normal break');
 });
 
-test('Roshan: resists magic, grows angrier every 10 seconds, and killing it gives an Aegis to who has fewer than 2', () => {
+test('the boss: resists magic, grows angrier every 10 seconds, and killing it gives an Aegis to who has fewer than 2', () => {
   const game = createGame(heroByName('Sven'), 43);
-  game.round = 9;
+  game.round = 5;
   startRound(game);
   const roshan = game.sim.units.find((unit) => unit.kind === 'creep' && !unit.dead);
-  assert(roshan.creepKind === 'roshan' && creepsAlive(game) === 1, 'Roshan alone');
-  assert(roshan.stats.magicResist === creepType('roshan').magicResist && roshan.stats.magicResist > 0, `magic resist ${roshan.stats.magicResist}`);
+  assert(roshan.creepKind === bossForRound(6) && creepsAlive(game) === 1, 'the boss alone');
+  assert(roshan.stats.magicResist === creepType(roshan.creepKind).magicResist && roshan.stats.magicResist > 0, `magic resist ${roshan.stats.magicResist}`);
   // Keep it still and harmless to watch it grow.
   roshan.baseStats.moveSpeed = 0;
+  recomputeStats(roshan);
   game.hero.x = 100;
   game.hero.y = ARENA.height - 60;
   const damage = roshan.stats.damageMin;
   const attackSpeed = roshan.stats.attackSpeed;
   for (let t = 0; t < 21; t += TEST_STEP) stepSim(game.sim, TEST_STEP);
-  const rage = creepType('roshan').rage;
+  const rage = creepType(roshan.creepKind).rage;
   assertNear(roshan.stats.damageMin, damage * (1 + 2 * rage.damagePct / 100), 0.01, 'two rages of damage');
   assertNear(roshan.stats.attackSpeed, attackSpeed + 2 * rage.attackSpeed, 0.01, 'two rages of attack speed');
   game.hero.aegis = 1;
   const gold = game.hero.gold;
+  assert(game.sim.units.some((unit) => unit.minion && !unit.dead), 'the first boss calls helpers');
   applyDamage(game.sim, game.hero, roshan, 1e9, 'pure');
   stepArena(game, TEST_STEP);
   assert(game.hero.aegis === 2, `aegis ${game.hero.aegis}`);
@@ -1768,12 +2481,112 @@ test('Roshan: resists magic, grows angrier every 10 seconds, and killing it give
   assert(game.phase === 'prep', 'the round is over');
   // With the 2 of the start, no Aegis but a retraining book (decision D9).
   const full = createGame(heroByName('Sven'), 44);
-  full.round = 9;
+  full.round = 5;
   startRound(full);
-  applyDamage(full.sim, full.hero, full.sim.units.find((unit) => unit.creepKind === 'roshan'), 1e9, 'pure');
+  applyDamage(full.sim, full.hero, full.sim.units.find((unit) => unit.creepKind === bossForRound(6)), 1e9, 'pure');
   stepArena(full, TEST_STEP);
   assert(full.hero.aegis === AEGIS_START, `aegis ${full.hero.aegis}`);
   assert(full.hero.books.retrain === 1, 'a book instead');
+});
+
+// ---- The five bosses (js/bosses.js) ----
+
+// The hero of a fresh boss round, far from the boss, which stands still and does not bite.
+function bossFight(round) {
+  const game = createGame(heroByName('Sven'), 50 + round);
+  game.round = round - 1;
+  startRound(game);
+  const boss = game.sim.units.find((unit) => unit.creepKind === bossForRound(round));
+  boss.baseStats.moveSpeed = 0;
+  boss.baseStats.attackRange = 0;
+  recomputeStats(boss);
+  Object.assign(boss, { x: 1200, y: 600 });
+  // Nor does the hero walk off to attack on its own.
+  Object.assign(game.hero, { x: 700, y: 600, acquireRange: 0 });
+  return { game, sim: game.sim, boss, hero: game.hero };
+}
+
+test('bosses: one per stage, all different, each with a look, a tip and powers that exist', () => {
+  const keys = [6, 12, 18, 24, 30].map(bossForRound);
+  assert(new Set(keys).size === 5 && keys[4] === 'roshan', keys.join(' '));
+  assert(bossForRound(36) === keys[0], 'past the last one they come round again');
+  for (const key of keys) {
+    const type = creepType(key);
+    assert(type.tip && DB.looks.creeps[key] && type.aegis && type.rage, key);
+    assert(Object.keys(type.powers).length > 0 && Object.keys(type.powers).every((name) => BOSS_POWERS[name]), key);
+  }
+});
+
+test('bosses: helpers pay nothing, never pile up, and leave with the boss', () => {
+  const { game, sim, boss } = bossFight(6);
+  game.hero.baseStats.maxHp = 1e7;
+  recomputeStats(game.hero);
+  game.hero.hp = 1e7;
+  const { most, every } = creepType(boss.creepKind).powers.summon;
+  const helpers = () => sim.units.filter((unit) => unit.minion && !unit.dead);
+  for (let i = 0; i < 4; i++) {
+    BOSS_POWERS.summon(game, boss, creepType(boss.creepKind).powers.summon);
+    assert(helpers().length <= most, `${helpers().length} helpers`);
+  }
+  assert(every > 0 && helpers().length === most && helpers().every((unit) => unit.bounty === 0), 'full, and worth nothing');
+  applyDamage(sim, game.hero, boss, 1e9, 'pure');
+  stepArena(game, TEST_STEP);
+  assert(helpers().length === 0 && game.phase === 'prep', 'they leave and the round ends');
+});
+
+test('bosses: a blow warns first, hits who stays and misses who walks out', () => {
+  for (const [round, name] of [[18, 'slam'], [24, 'leap'], [30, 'rain']]) {
+    for (const stays of [true, false]) {
+      const { game, sim, boss, hero } = bossFight(round);
+      const power = Object.assign({}, creepType(boss.creepKind).powers[name], { count: 1 });
+      if (name === 'slam') hero.x = boss.x - 200;
+      const start = hero.hp;
+      BOSS_POWERS[name](game, boss, power);
+      assert(dangerAt(sim, hero), `${name}: the circle is on the hero`);
+      stepSim(sim, TEST_STEP);
+      assert(hero.hp >= start, `${name}: nothing yet`);
+      if (!stays) hero.x -= power.radius + 200;
+      const before = hero.hp;
+      for (let t = 0; t < power.delay + 0.6; t += TEST_STEP) stepSim(sim, TEST_STEP);
+      assert(stays ? hero.hp < before - 20 : hero.hp >= before, `${name}: stays ${stays}, ${before} -> ${hero.hp}`);
+    }
+  }
+});
+
+test('bosses: a stun cuts the slam, and the web burns and slows only while you stand in it', () => {
+  const slam = bossFight(18);
+  slam.hero.x = slam.boss.x - 200;
+  BOSS_POWERS.slam(slam.game, slam.boss, creepType('hill').powers.slam);
+  const before = slam.hero.hp;
+  stun({ sim: slam.sim, caster: slam.hero, ability: { key: 'test' } }, slam.boss, 0.5);
+  for (let t = 0; t < 2; t += TEST_STEP) stepSim(slam.sim, TEST_STEP);
+  assert(slam.hero.hp >= before, 'no slam');
+  const web = bossFight(12);
+  BOSS_POWERS.web(web.game, web.boss, creepType('weaver').powers.web);
+  const speed = web.hero.stats.moveSpeed;
+  const full = web.hero.hp;
+  for (let t = 0; t < 2.5; t += TEST_STEP) stepSim(web.sim, TEST_STEP);
+  assert(web.hero.hp < full && web.hero.stats.moveSpeed < speed, 'burnt and slowed');
+  stun({ sim: web.sim, caster: web.boss, ability: { key: 'boss' } }, web.hero, 1);
+  assert(heroEffects(web.hero).length === 2 && heroEffects(web.hero).every((effect) => /^[A-ZÁÉÍÓÚ]/.test(effect.text)), 'with names the player can read');
+  web.hero.x -= 500;
+  for (let t = 0; t < 1; t += TEST_STEP) stepSim(web.sim, TEST_STEP);
+  assert(web.hero.stats.moveSpeed === speed, 'free outside');
+});
+
+test('bosses: the computer walks out of the circles, to a safe place inside the arena', () => {
+  const { game, sim, boss, hero } = bossFight(30);
+  Object.assign(hero, { x: 60, y: 60 });
+  warnBlow(game, boss, hero, creepType('roshan').powers.rain);
+  const point = wayOut(sim, hero, dangerAt(sim, hero));
+  assert(point && !dangerAt(sim, { x: point.x, y: point.y, team: hero.team }), 'a safe place');
+  assert(point.x > 0 && point.y > 0 && point.x < ARENA.width && point.y < ARENA.height, 'inside');
+  const brain = createBrain(sim.rng, hero.data);
+  brain.danger = dangerAt(sim, hero);
+  brain.dodges = true;
+  assert(aiDodge(game, brain) && hero.order.type === 'move', 'it walks');
+  for (let t = 0; t < 1.1; t += TEST_STEP) stepSim(sim, TEST_STEP);
+  assert(!dangerAt(sim, hero), 'and gets out in time');
 });
 
 // ---- Books (user's decisions of 2026-11-17) ----
@@ -1834,19 +2647,18 @@ test('books: an ability that cannot go that high yet gives the points back', () 
   assert(later.hero.abilities[0].level === 2 && later.hero.skillPoints === 2, 'at level 12 an ultimate fits 2 levels');
 });
 
-test('books: a torn page takes one at random; books are used and bought only between rounds', () => {
+test('books: used and bought only between rounds, and no pick is spent', () => {
   const game = bookGame(['sven_storm_bolt', 'axe_counter_helix', 'luna_lunar_orbit'], [1, 1, 1], 5);
-  assert(useBook(game, 'page') === 'none', 'no page, no draft');
-  giveBook(game.hero, 'page');
-  assert(useBook(game, 'page') === null && game.draft.book === 'page', 'used');
-  assert(game.draft.replace >= 0 && game.draft.replace < 3, `replace ${game.draft.replace}`);
+  assert(useBook(game, 'retrain', 1) === 'none', 'no book, no draft');
+  giveBook(game.hero, 'retrain');
+  assert(useBook(game, 'retrain', 1) === null && game.draft.replace === 1, 'used');
   skipDraft(game);
   assert(game.hero.abilities.length === 3 && game.picks === 3, 'still three, no pick spent');
-  giveBook(game.hero, 'page');
+  giveBook(game.hero, 'retrain');
   game.phase = 'fight';
-  assert(useBook(game, 'page') === 'closed', 'not during a round');
+  assert(useBook(game, 'retrain', 1) === 'closed', 'not during a round');
   game.hero.gold = 1e6;
-  assert(buyBook(game, 'page') === 'closed', 'the shop is closed');
+  assert(buyBook(game, 'retrain') === 'closed', 'the shop is closed');
 });
 
 test('books: the Paragon Book adds a sixth ability once, after the five picks, and it gets a key', () => {
@@ -1863,26 +2675,40 @@ test('books: the Paragon Book adds a sixth ability once, after the five picks, a
   const key = game.draft.options.find((option) => !ABILITY_DEFS[option].ult);
   pickDraft(game, key);
   assert(game.hero.abilities.length === 6 && game.picks === 5, 'six abilities, picks unchanged');
-  assert(abilityHotkeys(game.hero.abilities).join('') === 'qwedfr', `keys ${abilityHotkeys(game.hero.abilities)}`);
+  assert(abilityHotkeys(game.hero.abilities).join('') === 'qwerty', `keys ${abilityHotkeys(game.hero.abilities)}`);
   assert(buyBook(game, 'paragon') === 'paragon', 'only once');
 });
 
-test('free books: after rounds 10, 20, 30 and 40 the last two get a book and a page, the third last a page', () => {
+test('the tonic: +6 to every attribute for good, takes no slot, each one costs more, and the computer drinks them last', () => {
+  const game = bookGame(['sven_storm_bolt'], [1], 9);
+  const { hero } = game;
+  const before = Object.assign({}, hero.stats);
+  hero.gold = BOOKS.tonic.cost - 1;
+  assert(buyBook(game, 'tonic') === 'gold', 'not enough gold');
+  hero.gold = 2 * BOOKS.tonic.cost + BOOKS.tonic.step;
+  assert(buyBook(game, 'tonic') === null && buyBook(game, 'tonic') === null && hero.gold === 0, 'the second one costs a step more');
+  assertNear(hero.stats.str, before.str + 12, 1e-9, 'strength');
+  assertNear(hero.stats.maxHp, before.maxHp + 12 * HP_PER_STR, 0.001, 'and what it brings');
+  assert(hero.items.length === 0, 'no slot');
+  setHeroLevel(hero, hero.level + 1);
+  assert(hero.stats.str > before.str + 12, 'it stays when levelling');
+  hero.gold = 5000;
+  const brain = Object.assign(createBrain(game.sim.rng, hero.data), { money: 'spender' });
+  aiShop(game, brain);
+  assert(hero.tonics === 2, 'items come first');
+});
+
+test('free books: after a boss the last two get a book, never the leader', () => {
   const match = createMatch(null, 61);
   match.players.forEach((player, i) => { player.game.hero.gold = 1000 * (i + 1); });
-  match.round = 9;
-  assert(giveFreeBooks(match).length === 0, 'nothing after round 9');
-  match.round = 10;
-  const given = giveFreeBooks(match);
-  const books = (i) => match.players[i].game.hero.books;
-  assert(given.length === 3, `given to ${given.length}`);
-  assert(books(0).retrain === 1 && books(0).page === 1 && books(1).retrain === 1 && books(1).page === 1, 'the last two');
-  assert(books(2).retrain === 0 && books(2).page === 1, 'the third last');
-  assert(match.players.slice(3).every((player) => !player.game.hero.books.retrain && !player.game.hero.books.page), 'nobody else');
-  // With two left, only the one behind gets them.
+  match.round = 5;
+  assert(giveFreeBooks(match).length === 0, 'nothing after a normal round');
+  match.round = 6;
+  assert(giveFreeBooks(match).length === 2, 'two players');
+  assert(match.players.every((player, i) => player.game.hero.books.retrain === (i < 2 ? 1 : 0)), 'the last two and nobody else');
   for (const player of match.players.slice(2)) player.game.phase = 'lost';
-  match.round = 20;
-  assert(giveFreeBooks(match).length === 1 && books(0).retrain === 2, 'never the leader');
+  match.round = 12;
+  assert(giveFreeBooks(match).length === 1 && match.players[0].game.hero.books.retrain === 2, 'with two left, only the one behind');
 });
 
 test('computer: uses its books between rounds on the ability it wanted least', () => {
@@ -1916,16 +2742,16 @@ test('neutral items: 4 of each tier, each with its tier from the data and someth
   }
 });
 
-test('neutral items: after rounds 10 to 50 everyone still in chooses one of the next tier; a new one replaces the old', () => {
+test('neutral items: after each boss everyone still in chooses one of the next tier; a new one replaces the old', () => {
   const match = createMatch(heroByName('Sven'), 81);
   const human = humanPlayer(match);
   match.players[3].game.phase = 'lost';
-  match.round = 9;
+  match.round = 5;
   startBreak(match);
-  assert(!human.game.neutralOffer, 'nothing after round 9');
-  match.round = 10;
+  assert(!human.game.neutralOffer, 'nothing after round 5');
+  match.round = 6;
   startBreak(match);
-  assert(human.game.neutralOffer && human.game.neutralOffer.tier === 1, 'tier 1 after round 10');
+  assert(human.game.neutralOffer && human.game.neutralOffer.tier === 1, 'tier 1 after round 6');
   assert(human.game.neutralOffer.options.length === NEUTRAL_OPTIONS, 'three to choose from');
   assert(!match.players[3].game.neutralOffer, 'not for whoever is out');
   assert(!shopOpen(human.game), 'the shop waits while you choose');
@@ -1937,10 +2763,10 @@ test('neutral items: after rounds 10 to 50 everyone still in chooses one of the 
   assert(human.game.hero.neutral.key === first && !human.game.neutralOffer, 'taken');
   // The draft of the start comes first; then the computer players choose theirs.
   runMatchUntil(match, () => match.players.filter((p) => p.game.phase !== 'lost').every((p) => p.game.hero.neutral), 1);
-  match.round = 50;
+  match.round = 30;
   startBreak(match);
   skipNeutral(human.game);
-  assert(neutralTier(human.game.hero.neutral.key) === 5, 'tier 5 after round 50, replacing the old one');
+  assert(neutralTier(human.game.hero.neutral.key) === 5, 'tier 5 after round 30, replacing the old one');
   assert(human.game.hero.items.length === 0, 'it does not take an inventory slot');
   assert(sellFromInventory(human.game, NEUTRAL_SLOT) === false, 'it cannot be sold');
 });
@@ -1979,23 +2805,22 @@ test('neutral items: actives work from their own slot with G (Essence Ring)', ()
 });
 
 test('the neutral slot and the book buttons fit next to the inventory without covering the bar', () => {
-  const canvas = { width: 1280, height: 720 };
+  const canvas = { width: 1280, height: 804 };
   const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
   const hero = addTestHero(createSim(1), 'Sniper', 1, 500, 500);
   addAbility(hero, 'sven_warcry');
   giveBook(hero, 'retrain');
-  giveBook(hero, 'page');
   const bar = abilityBarSlots(canvas, hero).flatMap((slot) => [slot, slot.plus]);
   const neutral = neutralSlot(canvas);
   const books = bookButtons(canvas, hero);
-  assert(books.length === 2, 'both books show');
+  assert(books.length === 1, 'the book shows');
   for (const box of [neutral].concat(books)) {
     assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= canvas.width && box.y + box.height <= canvas.height, 'on screen');
     assert(!bar.some((other) => overlap(box, other)), 'clear of the ability bar');
     assert(!inventorySlots(canvas).some((slot) => overlap(box, slot)), 'clear of the inventory');
     assert(!overlap(box, heroPanelRect(canvas)), 'clear of the hero panel');
   }
-  assert(!books.some((book) => overlap(book, neutral)) && !overlap(books[0], books[1]), 'clear of each other');
+  assert(!books.some((book) => overlap(book, neutral)), 'clear of each other');
 });
 
 test('all 20 neutral items can be taken, used and fought with', () => {
@@ -2059,8 +2884,9 @@ test('Aghanim: Storm Hammer hits 180 harder with the scepter', () => {
       hero.gold = 1e5;
       buyItem(hero, SCEPTER);
     }
-    hero.baseStats.spellAmp = 0;
-    hero.stats.spellAmp = 0;
+    // The scepter's own intelligence would blur the comparison.
+    hero.baseStats.spellAmp = -hero.stats.spellAmp;
+    recomputeStats(hero);
     const dummy = addDummy(sim, 1200, 600, { magicResist: 0 });
     castAt(sim, hero, 'sven_storm_bolt', dummy);
     runUntil(sim, 3, () => dummy.hp < dummy.stats.maxHp, 'the bolt');
@@ -2092,13 +2918,6 @@ test('Aghanim: the scepter gives Unrefined Fireblast to whoever has Fireblast; i
   buyFromShop(game, SCEPTER);
   giveBook(game.hero, 'retrain');
   assert(useBook(game, 'retrain', 2) === 'granted', 'a book cannot take it');
-  giveBook(game.hero, 'page');
-  for (let i = 0; i < 20; i++) {
-    game.hero.books.page = 1;
-    useBook(game, 'page');
-    assert(game.draft.replace !== 2, 'a torn page never takes it');
-    game.draft = null;
-  }
 });
 
 test('Aghanim: a pending Unrefined Fireblast is dropped when the scepter is sold', () => {
@@ -2133,6 +2952,94 @@ test('Aghanim: with the shard Battle Hunger stacks and Arcane Bolt fires three',
   assert(sky.sim.projectiles.length === 3, `${sky.sim.projectiles.length} bolts`);
 });
 
+// Casts one ability with or without its upgrade next to three enemies in a row, and says how everyone ended.
+function upgraded(name, key, upgrade, seconds = 3) {
+  const run = (on) => {
+    const { sim, hero } = aghanimHero(name);
+    hero.shard = on && upgrade === 'shard';
+    if (on && upgrade === 'scepter') {
+      hero.gold = 10000;
+      assert(buyItem(hero, SCEPTER) === null, 'scepter bought');
+    }
+    const row = [addDummy(sim, hero.x + 150, hero.y, { moveSpeed: 300 }), addDummy(sim, hero.x + 290, hero.y), addDummy(sim, hero.x + 420, hero.y)];
+    for (const unit of row) {
+      unit.maxHp = unit.stats.maxHp = 1e6;
+      unit.hp = 1e6;
+    }
+    hero.hp = hero.stats.maxHp / 3;
+    const seen = { slow: Infinity, speed: 0, stunned: false, lifesteal: 0, healed: 0, casts: 0 };
+    const before = hero.hp;
+    castAt(sim, hero, key, ABILITY_DEFS[key].cast === 'none' || ABILITY_DEFS[key].cast === 'ally' ? null : row[key === 'lina_laguna_blade' ? 2 : 0]);
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      stepSim(sim, 1 / 60);
+      seen.slow = Math.min(seen.slow, row[0].stats.moveSpeed);
+      seen.speed = Math.max(seen.speed, hero.stats.moveSpeed);
+      seen.stunned = seen.stunned || Boolean(row[0].flags.stunned);
+      seen.lifesteal = Math.max(seen.lifesteal, hero.stats.lifesteal);
+    }
+    return Object.assign(seen, { lost: row.map((unit) => 1e6 - unit.hp), healed: hero.hp - before, near: row.filter((unit) => distance(unit, hero) < 190).length });
+  };
+  return { off: run(false), on: run(true) };
+}
+
+test('zones and effects: none loses its last blow to the rounding of the steps', () => {
+  for (const interval of [0.1, 0.2, 0.25, 0.3, 0.5, 1]) {
+    for (const times of [1, 2, 3, 5, 10]) {
+      const sim = createSim(1);
+      let blows = 0;
+      addZone(sim, { x: 0, y: 0, radius: 10, duration: interval * times, interval, run: () => blows++ });
+      for (let i = 0; i < 60 * 12; i++) stepSim(sim, 1 / 60);
+      assert(blows === times, `${times} blows every ${interval}: ${blows}`);
+      const unit = addDummy(sim, 500, 500);
+      let ticks = 0;
+      addMod(sim, unit, { id: 'test:poison', sourceId: unit.id, duration: interval * times, tick: { interval, run: () => ticks++ } });
+      for (let i = 0; i < 60 * 12; i++) stepSim(sim, 1 / 60);
+      assert(ticks === times, `${times} ticks every ${interval}: ${ticks}`);
+    }
+  }
+});
+
+test('the computer: whoever starts undecided takes a side with its second ability', () => {
+  const game = createGame(heroByName('Sven'), 4);
+  game.hero.abilities = [];
+  addAbility(game.hero, 'sniper_headshot');
+  addAbility(game.hero, 'phantom_assassin_coup_de_grace');
+  assert(leaningOf(game.hero) === 'fighter', 'blows');
+  game.hero.abilities = [];
+  addAbility(game.hero, 'lina_dragon_slave');
+  addAbility(game.hero, 'crystal_maiden_freezing_field');
+  assert(leaningOf(game.hero) === 'mage', 'spells');
+});
+
+test('Aghanim: every upgrade of the second batch does what its text says', () => {
+  const hurt = (result) => result.lost.filter((lost) => lost > 0).length;
+  const hook = upgraded('Pudge', 'pudge_meat_hook', 'shard');
+  assert(hurt(hook.off) === 1 && hurt(hook.on) === 3 && hook.on.near > hook.off.near, 'the hook brings them all');
+  const meal = upgraded('Pudge', 'pudge_dismember', 'scepter');
+  assert(meal.on.healed > meal.off.healed * 1.5, `heals more: ${meal.off.healed} and ${meal.on.healed}`);
+  const gush = upgraded('Tidehunter', 'tidehunter_gush', 'scepter');
+  assert(hurt(gush.off) === 1 && hurt(gush.on) === 3, 'it splashes');
+  const smash = upgraded('Tidehunter', 'tidehunter_anchor_smash', 'shard', 1);
+  assert(smash.on.slow < smash.off.slow, 'it slows');
+  const fury = upgraded('Juggernaut', 'juggernaut_blade_fury', 'shard', 1);
+  assertNear(fury.on.speed, fury.off.speed * 1.25, 2, 'spins faster');
+  const omni = upgraded('Juggernaut', 'juggernaut_omni_slash', 'scepter', 8);
+  const total = (result) => result.lost.reduce((sum, lost) => sum + lost, 0);
+  assert(total(omni.on) > total(omni.off), 'more slashes');
+  const shock = upgraded('Ursa', 'ursa_earthshock', 'shard', 1.5);
+  assert(!shock.off.stunned && shock.on.stunned, 'it stuns');
+  const rage = upgraded('Ursa', 'ursa_enrage', 'scepter', 1);
+  assertNear(rage.on.lifesteal - rage.off.lifesteal, RAGE_SCEPTER_LIFESTEAL, 0.01, 'it heals with each blow');
+  const strike = upgraded('Lina', 'lina_light_strike_array', 'shard');
+  assert(strike.on.lost[0] > strike.off.lost[0] + 40, 'it falls twice');
+  const laguna = upgraded('Lina', 'lina_laguna_blade', 'scepter', 1);
+  assert(laguna.off.lost[1] === 0 && laguna.on.lost.every((lost) => lost > 0), 'it goes through');
+  const shield = upgraded('Lich', 'lich_frost_shield', 'shard');
+  assert(shield.on.healed > shield.off.healed + 10, 'the pulses heal');
+  const frost = upgraded('Lich', 'lich_chain_frost', 'scepter', 12);
+  assert(total(frost.on) > total(frost.off) + 200, `more bounces: ${total(frost.off)} and ${total(frost.on)}`);
+});
+
 test('Aghanim: with the scepter Mystic Flare falls twice, the second on another enemy close by', () => {
   const { sim, hero } = aghanimHero('Skywrath Mage');
   hero.gold = 1e5;
@@ -2141,6 +3048,658 @@ test('Aghanim: with the scepter Mystic Flare falls twice, the second on another 
   addDummy(sim, 1600, 600);
   castAt(sim, hero, 'skywrath_mage_mystic_flare', { x: first.x, y: first.y });
   assert(sim.zones.length === 2, `${sim.zones.length} flares`);
+});
+
+test('stun guard: a hero cannot be stunned again for 1 second after a stun ends', () => {
+  const sim = createSim(1);
+  const hero = addTestHero(sim, 'Sven', 1, 500, 500);
+  const stunBy = (sourceId, duration) => addMod(sim, hero, { id: 'test:stun', sourceId, duration, flags: ['stunned'] });
+  assert(stunBy(90, 0.5), 'the first stun lands');
+  runUntil(sim, 1, () => !hero.flags.stunned, 'the end of the stun');
+  assert(stunBy(91, 0.5) === null && !hero.flags.stunned, 'another source bounces off right away');
+  assert(addMod(sim, hero, { id: 'test:slow', sourceId: 91, duration: 0.2, stats: { moveSpeedPct: -20 } }), 'other statuses still land');
+  runFor(sim, 0.9);
+  assert(stunBy(91, 0.5) === null, 'still guarded at 0.9 s');
+  runFor(sim, 0.15);
+  assert(stunBy(91, 0.5) && hero.flags.stunned, 'after 1 s it can be stunned');
+});
+
+test('stun guard: a stun cut short guards too, and creeps have no guard', () => {
+  const sim = createSim(1);
+  const hero = addTestHero(sim, 'Sven', 1, 500, 500);
+  const creep = addDummy(sim, 900, 500);
+  for (const unit of [hero, creep]) {
+    addMod(sim, unit, { id: 'test:stun', sourceId: 90, duration: 5, flags: ['stunned'] });
+    removeMod(unit, 'test:stun');
+  }
+  const again = { id: 'test:stun', sourceId: 91, duration: 1, flags: ['stunned'] };
+  assert(addMod(sim, hero, again) === null, 'the hero is guarded');
+  assert(addMod(sim, creep, again), 'the creep is not');
+});
+
+test('speed x2: the whole match runs twice as fast and nothing else changes', () => {
+  const play = (speed, seconds) => {
+    const match = createMatch(null, 7);
+    const clock = createClock();
+    if (speed === 2) nextSpeed(clock);
+    assert(clock.speed === speed, `speed ${clock.speed}`);
+    for (let i = 0; i < seconds * 32; i++) advanceMatch(match, clock, 1 / 32);
+    return match;
+  };
+  const slow = play(1, 40);
+  const fast = play(2, 20);
+  assert(slow.round > 0 && slow.round === fast.round, 'same round');
+  assertNear(fast.players[0].game.sim.time, slow.players[0].game.sim.time, 0.02, 'same game time in half the real time');
+  assert(slow.players.every((player, i) => player.game.hero.gold === fast.players[i].game.hero.gold), 'same gold for everyone');
+  const clock = createClock();
+  nextSpeed(clock);
+  nextSpeed(clock);
+  assert(clock.speed === 1, 'a second click goes back to normal');
+});
+
+test('mage items: Bloodstone heals from spells and weakens whoever is close; pure damage does not heal', () => {
+  const sim = createSim(3);
+  const zeus = richHero(sim, 'Zeus', 500, 500);
+  const near = addDummy(sim, 900, 500);
+  const far = addDummy(sim, 1900, 500);
+  const c = { sim, caster: zeus, ability: { key: 'test' } };
+  const raw = 100 * (1 - near.stats.magicResist / 100);
+  const amp = () => 1 + zeus.stats.spellAmp / 100;
+  zeus.hp = 100;
+  spellDamage(c, near, 100);
+  assert(zeus.hp === 100, 'no healing without the item');
+  buyItem(zeus, 'bloodstone');
+  zeus.hp = 100;
+  const dealt = spellDamage(c, near, 100);
+  assertNear(dealt, raw * amp() * 1.1, 1e-6, '10% more close by');
+  assertNear(zeus.hp, 100 + dealt * 0.2, 1e-6, '20% of it comes back');
+  assertNear(spellDamage(c, far, 100), raw * amp(), 1e-6, 'nothing extra beyond 1200');
+  zeus.hp = 100;
+  spellDamage(c, near, 100, 'pure');
+  assert(zeus.hp === 100, 'pure damage does not heal');
+  assert(useItem(sim, zeus, 0) === null, 'Bloodpact');
+  assertNear(zeus.stats.spellLifesteal, 60, 1e-9, 'lifesteal while active');
+});
+
+test('mage items: Octarine Core shortens cooldowns (once) and Kaya and Sange makes spells cheaper', () => {
+  const sim = createSim(3);
+  const zeus = richHero(sim, 'Zeus', 500, 500);
+  const index = teach(zeus, 'zuus_lightning_bolt');
+  const ability = zeus.abilities[index];
+  const cost = abilityManaCost(ability, zeus);
+  buyItem(zeus, 'kaya_and_sange');
+  assertNear(abilityManaCost(ability, zeus), cost * 0.75, 1e-9, '25% cheaper');
+  buyItem(zeus, 'octarine_core');
+  buyItem(zeus, 'octarine_core');
+  zeus.mana = zeus.stats.maxMana;
+  castAt(sim, zeus, 'zuus_lightning_bolt', addDummy(sim, 700, 500));
+  assertNear(ability.cooldown, abilityCooldown(ability) * 0.75, 0.001, '25% shorter, not 50%');
+});
+
+test('fighting up close takes less damage than fighting from afar (our rule)', () => {
+  const taken = (name) => {
+    const hero = addTestHero(createSim(9), name, 5, 500, 500);
+    return dealtTo(hero);
+  };
+  const dealtTo = (hero) => {
+    const sim = createSim(9);
+    const before = hero.hp;
+    applyDamage(sim, hero, hero, 100, 'pure');
+    return before - hero.hp;
+  };
+  assertNear(taken('Sniper'), 100, 1e-9, 'ranged: all of it');
+  assertNear(taken('Axe'), 100 - MELEE_TOUGHNESS, 1e-9, 'melee: less');
+});
+
+test('intelligence makes spells stronger, for every hero (our rule)', () => {
+  const zeus = heroStats(heroByName('Zeus'), 20);
+  assertNear(zeus.spellAmp, zeus.int * SPELL_AMP_PER_INT, 1e-9, 'from the hero');
+  const sven = heroStats(heroByName('Sven'), 20);
+  assert(sven.spellAmp > 0 && sven.spellAmp < zeus.spellAmp, 'less for a fighter');
+});
+
+test('every hero, ability and item on sale has our own name and text', () => {
+  for (const { data, abilities } of batchHeroes()) {
+    assert(data.title && data.title !== data.localized_name, data.localized_name);
+    for (const ability of abilities) assert(DB.names.abilities[ability.key] && ability.desc, ability.key);
+  }
+  for (const key of DB.batch.items.concat(SCEPTER, SHARD, Object.keys(NEUTRAL_DEFS))) assert(DB.names.items[key] === DB.items[key].dname, key);
+});
+
+test("AI: Thundergod's Wrath waits for a duel, because it does nothing to creeps", () => {
+  const game = createGame(heroByName('Zeus'), 5);
+  addAbility(game.hero, 'zuus_thundergods_wrath');
+  const ability = game.hero.abilities.find((entry) => entry.key === 'zuus_thundergods_wrath');
+  ability.level = 1;
+  for (let i = 0; i < 4; i++) addDummy(game.sim, 700 + i * 60, 500);
+  assert(castDecision(game, ability) === null, 'not on a wave');
+  addTestHero(game.sim, 'Sven', 1, 900, 700, CREEP_TEAM);
+  assert(castDecision(game, ability), 'on a rival hero');
+});
+
+test('AI: a ranged mage steps away from a melee enemy while its spells recharge; a fighter stays', () => {
+  const play = (style) => {
+    const game = createGame(heroByName('Zeus'), 5);
+    const hero = game.hero;
+    const creep = addDummy(game.sim, hero.x + 120, hero.y, { attackRange: 100 });
+    const brain = Object.assign(createBrain(makeRng(1), hero.data), { style });
+    const start = distance(hero, creep);
+    for (let t = 0; t < 1.5; t += TEST_STEP) {
+      if (Math.round(t / TEST_STEP) % 12 === 0) aiFight(game, brain);
+      stepSim(game.sim, TEST_STEP);
+    }
+    return distance(hero, creep) - start;
+  };
+  assert(play('mage') > 200, 'the mage backed off');
+  assertNear(play('fighter'), 0, 5, 'the fighter held its ground');
+});
+
+// ---- The Expedition (js/run.js) ----
+
+// An expedition waiting with the shop open, on this path.
+function runOnPath(path, round) {
+  const game = createRun(heroByName('Sven'), 5);
+  game.picks = DRAFT_ROUNDS.length;
+  game.round = round || 0;
+  game.run.path = path;
+  return game;
+}
+
+function winRunRound(game) {
+  assert(startRunRound(game), 'the round starts');
+  for (const unit of game.sim.units) if (unit.kind === 'creep') unit.dead = true;
+  stepRun(game, TEST_STEP);
+}
+
+test('Expedition: first the abilities, then a path, then the shop without a clock, until you say go', () => {
+  const game = createRun(heroByName('Sven'), 3);
+  assert(!startRunRound(game), 'not before choosing');
+  while (!game.run.options) {
+    stepRun(game, TEST_STEP);
+    if (game.draft) skipDraft(game);
+  }
+  assert(game.picks === 2 && game.run.options.length === RUN.options && new Set(game.run.options).size === RUN.options, 'three different paths');
+  assert(!shopOpen(game) && !pickPath(game, 'nothing'), 'the shop waits, only the offered ones');
+  assert(pickPath(game, game.run.options[0]) && shopOpen(game), 'then it opens');
+  for (let t = 0; t < 40; t += TEST_STEP) stepRun(game, TEST_STEP);
+  assert(game.phase === 'prep' && game.round === 0, 'no hurry');
+  assert(startRunRound(game) && game.round === 1 && creepsAlive(game) > 0, 'and it fights');
+});
+
+test('Expedition: wounds stay between rounds, a calm path heals more and the boss heals everything', () => {
+  const after = (path, round) => {
+    const game = runOnPath(path, round);
+    game.hero.hp = 10;
+    winRunRound(game);
+    return game.hero.hp / game.hero.stats.maxHp;
+  };
+  assertNear(after('horde'), RUN.heal, 0.05, 'a quarter');
+  assertNear(after('calm'), RUN_PATHS.calm.heal, 0.05, 'more');
+  assertNear(after(null, ROSHAN_EVERY - 1), 1, 1e-9, 'all of it');
+});
+
+test('Expedition: every path brings its risk and its prize', () => {
+  const count = (game) => runWave(game, 7).reduce((sum, entry) => sum + entry.count, 0);
+  assert(count(runOnPath('horde')) > count(runOnPath('calm')), 'the horde is bigger');
+  assert(runWave(runOnPath('heavy'), 7).some((entry) => creepType(entry.key).heavy), 'heavy ones');
+  assert(runWave(runOnPath('heavy'), 1).some((entry) => creepType(entry.key).heavy), 'from the first round');
+  const played = (path) => {
+    const game = runOnPath(path, 6);
+    const before = game.hero.level;
+    winRunRound(game);
+    return { game, income: game.income.rounds, levels: game.hero.level - before };
+  };
+  const calm = played('calm');
+  assertNear(played('horde').income, calm.income * 2, 1, 'double gold');
+  assert(played('training').income === 0 && played('training').levels === calm.levels + 1, 'a level instead of gold');
+  assert(played('heavy').game.hero.books.retrain === 1, 'a book');
+  assert(played('fury').game.neutralOffer.tier === 2, 'an item of the stage');
+  const fury = runOnPath('fury', 6);
+  startRunRound(fury);
+  assert(fury.sim.units.filter((unit) => unit.kind === 'creep').every((unit) => findMod(unit, 'enrage')), 'angry from the start');
+});
+
+test('Expedition: beating the last boss wins it, and falling without lives ends it', () => {
+  const game = runOnPath(null, RUN.rounds - 1);
+  winRunRound(game);
+  assert(game.run.won && endingText(game).title === '¡Lo lograste!', 'won');
+  assert(!startRunRound(game), 'nothing after the end');
+  const other = runOnPath('calm');
+  startRunRound(other);
+  for (let life = RUN.lives; life >= 0; life--) {
+    assert(other.phase === 'fight', `still in with ${life}`);
+    other.hero.dead = true;
+    stepRun(other, TEST_STEP);
+  }
+  assert(other.phase === 'lost', 'lost');
+});
+
+test('Expedition: a fight that drags on gets worse and worse', () => {
+  const game = runOnPath('calm');
+  startRunRound(game);
+  game.hero.baseStats.maxHp = 1e7;
+  recomputeStats(game.hero);
+  game.hero.hp = 1e7;
+  game.hero.baseStats.damageMin = 0;
+  game.hero.baseStats.damageMax = 0;
+  const creep = game.sim.units.find((unit) => unit.kind === 'creep');
+  creep.baseStats.maxHp = 1e7;
+  recomputeStats(creep);
+  creep.hp = 1e7;
+  const damageAt = (time) => {
+    while (game.roundTime < time) stepRun(game, TEST_STEP);
+    return creep.stats.damageMin;
+  };
+  const first = damageAt(ENRAGE.after + 1);
+  const second = damageAt(ENRAGE.after + RUN.frenzy.every + 1);
+  assert(second > first && damageAt(ENRAGE.after + 3 * RUN.frenzy.every + 1) > second, 'stronger each time');
+});
+
+test('relics: after each boss you keep one of three, they pile up, and none comes twice', () => {
+  const game = createRun(heroByName('Sven'), 77);
+  const rng = makeRng(3);
+  for (let n = 1; n <= 4; n++) {
+    offerRelics(game);
+    assert(game.run.relicOffer.length === RELIC_OPTIONS && !game.run.relicOffer.some((key) => hasRelic(game.hero, key)), 'three new ones');
+    assert(!canStartRunRound(game) && !shopOpen(game), 'first you choose');
+    assert(!pickRelic(game, 'nothing'), 'only what is on offer');
+    assert(pickRelic(game, pickFrom(rng, game.run.relicOffer)) && game.hero.relics.length === n && !game.run.relicOffer, 'kept');
+  }
+});
+
+test('relics: each one does what it says', () => {
+  const own = (key) => {
+    const game = runOnPath('calm');
+    const before = { stats: game.hero.stats, lives: game.hero.aegis };
+    game.run.relicOffer = [key];
+    pickRelic(game, key);
+    return { game, hero: game.hero, before };
+  };
+  const ox = own('ox');
+  assertNear(ox.hero.stats.maxHp, ox.before.stats.maxHp + ox.hero.baseStats.maxHp * 0.25, 1, 'more health');
+  assert(own('jaguar').hero.stats.lifesteal === 15 && own('prayer').hero.stats.cooldownPct === 0 && own('hourglass').hero.stats.cooldownPct === 20, 'plain numbers');
+  const coin = own('coin');
+  assert(coin.hero.aegis === coin.before.lives + 1, 'a life');
+  const plain = runOnPath('calm');
+  assertNear(own('horseshoe').game.payRound(plain), plain.payRound(plain), 1e-9, 'the prize looks at the hero that is paid');
+  const lucky = own('horseshoe').game;
+  assertNear(lucky.payRound(lucky), plain.payRound(plain) * 1.4, 1e-6, 'more gold');
+  const drum = own('drum');
+  startRunRound(drum.game);
+  assert(findMod(drum.hero, 'drum:beat'), 'the drum beats at the start');
+  const candle = own('candle');
+  startRunRound(candle.game);
+  runHooks(candle.game.sim, candle.hero, 'onStep', 0.1);
+  assert(!findMod(candle.hero, 'candle:light'), 'not with full health');
+  candle.hero.hp = 10;
+  runHooks(candle.game.sim, candle.hero, 'onStep', 0.1);
+  assert(candle.hero.stats.damageTakenPct <= -35, 'the candle burns when you are low');
+  const { game, hero } = own('powder');
+  const creeps = [addDummy(game.sim, 800, 500), addDummy(game.sim, 900, 500), addDummy(game.sim, 1000, 500)];
+  creeps[1].hp = 1;
+  creeps[2].hp = 100;
+  applyDamage(game.sim, hero, creeps[0], 1e9, 'pure');
+  assert(creeps[1].dead && creeps[2].dead, 'the first one takes the others');
+  for (const [key, relic] of Object.entries(RELICS)) {
+    assert(relic.name && relic.text && iconOf(`relic_${key}`), key);
+    assert(relic.stats || relic.heal || relic.gold || relic.lives || relic.onStep || relic.onKill || relic.onFight, `${key} does nothing`);
+  }
+});
+
+test('save: an Expedition comes back the same', () => {
+  for (const [name, seed] of [['Sven', 21], ['Lina', 22], ['Tiny', 23]]) {
+    const game = createRun(heroByName(name), seed, 2);
+    const brain = createBrain(game.sim.rng, heroByName(name));
+    const rng = makeRng(seed);
+    const play = (current, rounds) => {
+      const end = current.round + rounds;
+      while (current.round < end && current.phase !== 'lost') {
+        aiStep(current, brain, MATCH_STEP);
+        if (current.run.encounter) takeChoice(current, encounterProblem(current, 0) ? 1 : 0);
+        if (current.run.relicOffer) pickRelic(current, current.run.relicOffer[0]);
+        if (current.run.options) pickPath(current, pickFrom(rng, current.run.options));
+        if (current.phase === 'prep' && brain.shoppedRound === current.round) startRunRound(current);
+        stepRun(current, MATCH_STEP);
+        current.sim.events.length = 0;
+      }
+    };
+    play(game, 8);
+    while (game.phase === 'fight') {
+      aiStep(game, brain, MATCH_STEP);
+      stepRun(game, MATCH_STEP);
+    }
+    if (game.phase === 'lost') continue;
+    const saved = JSON.parse(JSON.stringify(saveRun(game)));
+    const back = loadRun(saved);
+    assert(back, `${name} could not be read`);
+    assert(JSON.stringify(saveRun(back)) === JSON.stringify(saved), `${name}: saving it again gives something else`);
+    for (const key of Object.keys(game.hero.stats)) {
+      if (typeof game.hero.stats[key] === 'number') assertNear(back.hero.stats[key], game.hero.stats[key], 1e-6, `${name} ${key}`);
+    }
+    assert(growthNow(back) === growthNow(game), 'the same danger');
+  }
+});
+
+test('save: nothing in the middle of a fight, and what cannot be read is dropped', () => {
+  const game = runOnPath('calm');
+  const saved = saveRun(game);
+  assert(saved && loadRun(saved), 'between rounds');
+  startRunRound(game);
+  assert(saveRun(game) === null, 'not in a fight');
+  assert(loadRun(null) === null && loadRun({}) === null && loadRun(Object.assign({}, saved, { format: 0 })) === null, 'nonsense');
+  saved.hero.abilities = [{ key: 'nobody_knows', level: 1 }];
+  assert(loadRun(saved) === null, 'an ability that is gone');
+});
+
+test('summary: what each thing did adds up to the health the enemies lost', () => {
+  const { sim, hero, index } = caster('Lina', 'lina_dragon_slave', 1);
+  const enemy = addDummy(sim, 700, 500);
+  orderCast(hero, index, { x: 700, y: 500 });
+  runFor(sim, 2);
+  orderAttack(hero, enemy);
+  runFor(sim, 5);
+  const { damage, kills } = hero.tally;
+  assert(damage.lina_dragon_slave > 0 && damage.attack > 0 && kills === 0, JSON.stringify(damage));
+  assertNear(Object.values(damage).reduce((sum, value) => sum + value, 0), 5000 - enemy.hp, 0.01, 'the sum');
+  const lines = damageLines(hero);
+  assertNear(lines.reduce((sum, line) => sum + line.share, 0), 1, 1e-9, 'the shares');
+  applyDamage(sim, hero, enemy, 1e9, 'pure', 'attack');
+  assert(hero.tally.kills === 1 && hero.tally.damage.attack <= 5000, 'only the health that was left counts');
+});
+
+test('pause: its buttons do not touch, nor does the one that brings the saved Expedition back', () => {
+  const canvas = { width: 1280, height: 804 };
+  const { resume, leave } = pauseButtons(canvas);
+  assert(leave.y > resume.y + resume.height, 'apart');
+  const button = resumeButton(canvas);
+  assert(modeCards(canvas).every((card) => button.y > card.y + card.height) && button.y + button.height < 530, 'between the cards and the record');
+});
+
+// An expedition in front of this encounter.
+function facing(key) {
+  const game = runOnPath('calm');
+  game.run.encounter = key;
+  game.hero.gold = 5000;
+  game.round = 9;
+  return game;
+}
+
+test('encounters: one halfway to each boss, never twice the same, and the road waits for your answer', () => {
+  const game = runOnPath('calm');
+  const seen = [];
+  for (let round = 1; round <= RUN.rounds; round++) {
+    if (!isEncounterRound(round)) continue;
+    assert(!isRoshanRound(round), 'never with a boss');
+    openEncounter(game);
+    seen.push(game.run.encounter);
+    assert(!shopOpen(game) && !canStartRunRound(game), 'first you answer');
+    game.run.encounter = null;
+  }
+  assert(seen.length === 5 && new Set(seen).size === 5, seen.join());
+});
+
+test('encounters: every choice does something, none kills you, and what you cannot pay stays closed', () => {
+  for (const [key, encounter] of Object.entries(ENCOUNTERS)) {
+    assert(encounter.name && encounter.story && iconOf(`encounter_${key}`), key);
+    encounter.choices.forEach((choice, index) => {
+      const game = facing(key);
+      game.hero.hp = game.hero.stats.maxHp * 0.5;
+      const before = JSON.stringify(saveRun(game));
+      const text = takeChoice(game, index);
+      assert(text && choice.text(game).length > 10, `${key} ${index}`);
+      assert(game.run.encounter === null && JSON.stringify(saveRun(game)) !== before && game.hero.hp > 0 && game.hero.gold >= 0, `${key} ${index}`);
+      const poor = facing(key);
+      poor.hero.gold = 0;
+      poor.hero.aegis = 0;
+      poor.hero.hp = 1;
+      if (encounterProblem(poor, index)) assert(takeChoice(poor, index) === null && poor.run.encounter === key, 'closed');
+      else {
+        takeChoice(poor, index);
+        assert(poor.hero.hp >= 1 && poor.hero.gold >= 0, `${key} ${index} leaves you alive`);
+      }
+    });
+    const broke = facing(key);
+    broke.hero.gold = 0;
+    broke.hero.aegis = 0;
+    assert(encounter.choices.some((choice, i) => !encounterProblem(broke, i)), `${key}: there is always a way out`);
+  }
+});
+
+test('encounters: a curse makes the next wave come enraged, once', () => {
+  const game = facing('cart');
+  takeChoice(game, 1);
+  game.run.path = 'calm';
+  assert(startRunRound(game), 'the round starts');
+  assert(game.sim.units.some((unit) => unit.kind === 'creep' && findMod(unit, 'enrage')), 'enraged');
+  assert(!game.run.curse, 'only once');
+});
+
+test('feats: each hero keeps the highest danger it won at', () => {
+  const game = createRun(heroByName('Sven'), 5, 1);
+  const { name } = game.hero.data;
+  assert(!(name in withFeat(null, game)), 'not before winning');
+  game.run.won = true;
+  assert(withFeat({}, game)[name] === 1 && withFeat({ [name]: 3 }, game)[name] === 3 && withFeat({ [name]: 0, other: 2 }, game)[name] === 1, 'the best one');
+  assert(withFeat({ other: 2 }, game).other === 2 && iconOf('feat'), 'the others stay');
+});
+
+test('danger: each level makes the climb steeper, and its buttons do not cover anything', () => {
+  let last = 0;
+  for (let danger = 0; danger <= RUN.dangers; danger++) {
+    const game = createRun(heroByName('Sven'), 5, danger);
+    game.round = 20;
+    assert(growthNow(game) > last, `danger ${danger}`);
+    last = growthNow(game);
+  }
+  const canvas = { width: 1280, height: 804 };
+  const { less, more, y } = dangerControls(canvas);
+  const reroll = rerollButton(canvas);
+  assert(less.y > reroll.y + 80 && y + 40 < 675 && more.x > less.x + 200, 'between the texts');
+});
+
+test('Expedition: the computer can play one by itself', () => {
+  const game = playRunAlone(heroByName('Sniper'), 11, 4);
+  assert(game.round >= 1 && game.hero.abilities.length >= 2, `round ${game.round}`);
+});
+
+test('Expedition: its cards and its button fit on screen, clear of the shop', () => {
+  const canvas = { width: 1280, height: 804 };
+  const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  const game = runOnPath(null);
+  offerPaths(game);
+  const cards = pathCards(canvas, game).concat(modeCards(canvas));
+  for (const card of cards) assert(card.x >= 0 && card.x + card.width <= canvas.width && card.y + card.height <= canvas.height, 'on screen');
+  assert(!overlap(goButton(canvas), shopPanelRect(canvas)) && !overlap(goButton(canvas), shopButton(canvas)), 'the button stays clear');
+});
+
+// ---- Bodies and animation (js/motion.js, js/figures.js, js/stage.js) ----
+
+function stageFor(sim) {
+  const stage = createStage();
+  const step = (seconds) => {
+    for (let t = 0; t < seconds; t += TEST_STEP) {
+      stepSim(sim, TEST_STEP);
+      stepStage(stage, sim, TEST_STEP);
+      feedStage(stage, sim.events);
+      sim.events.length = 0;
+    }
+  };
+  return { stage, step, actor: (unit) => stage.actors.get(unit) };
+}
+
+test('icons: every ability, item, book, path and button has one, made of shapes that exist', () => {
+  const keys = draftPool().concat('ogre_magi_unrefined_fireblast', DB.batch.items, SCEPTER, SHARD, Object.keys(NEUTRAL_DEFS), BOOK_KINDS,
+    Object.keys(RUN_PATHS).map((key) => `path_${key}`), SOUND.volumes.map((volume, i) => `sound_${i}`));
+  for (const key of keys) assert(iconOf(key), `${key} has no icon`);
+  for (const [key, icon] of Object.entries(DB.icons)) {
+    assert(icon.pieces.length > 0, key);
+    for (const [shape] of icon.pieces) assert(ICON_SHAPES[shape], `${key}: no shape "${shape}"`);
+  }
+});
+
+test('tips: one at a time, only when it helps, and never again once followed or read', () => {
+  const game = createGame(heroByName('Sven'), 3);
+  const view = { shop: false, help: true, marker: null, attackMoveArmed: false, speed: 1 };
+  const tips = createTips();
+  const now = (dt) => {
+    const finished = stepTips(tips, game, view, dt || 0.1);
+    return [tips.current && tips.current.key, finished];
+  };
+  if (!game.draft) openDraft(game);
+  assert(now()[0] === null, 'quiet while choosing');
+  game.draft = null;
+  game.picks = 5;
+  addAbility(game.hero, 'sven_storm_bolt');
+  game.hero.skillPoints = 1;
+  game.hero.gold = 1000;
+  assert(now()[0] === 'learn', 'first learn');
+  levelUpAbility(game.hero, 0);
+  const [next, finished] = now();
+  assert(next === 'shop' && finished, 'then the shop, and the first one is over');
+  view.shop = true;
+  now();
+  view.shop = false;
+  startRound(game);
+  assert(now()[0] === 'move', 'how to walk');
+  assert(now(TIP_TIME)[1] && now()[0] === 'cast', 'read for long enough: the next one');
+  const again = createTips([...tips.over]);
+  stepTips(again, game, view, 0.1);
+  assert(again.current.key === 'cast', 'what is over stays over in the next match');
+  for (const tip of TIPS) assert(tip.text && tip.when && (tip.done || tip.time), tip.key);
+});
+
+test('sound: every blow and spell has one, and what happens in a match is heard once', () => {
+  for (const look of Object.values(DB.looks.heroes).concat(Object.values(DB.looks.creeps))) assert(SOUNDS[look.style], look.style);
+  for (const key of draftPool()) assert(SOUNDS[spellSound(key)] && spellSound(key) !== 'item', key);
+  assert(spellSound('black_king_bar') === 'item', 'an item sounds like an item');
+  const game = createGame(heroByName('Sven'), 3);
+  game.picks = 5;
+  const ear = createEar();
+  const heard = (events = []) => listenGame(ear, game, events).map((cue) => cue.name).join(' ');
+  assert(heard() === '', 'silence at the start');
+  game.hero.gold = 1000;
+  assert(heard() === '', 'getting gold is not a purchase');
+  buyFromShop(game, 'boots');
+  assert(heard() === 'coins' && heard() === '', 'a purchase, once');
+  startRound(game);
+  assert(heard() === 'roundStart', 'the round starts');
+  const creep = game.sim.units.find((unit) => unit.kind === 'creep');
+  const cues = listenGame(ear, game, [
+    { type: 'attack', unitId: game.hero.id }, { type: 'attack', unitId: creep.id },
+    { type: 'damage', targetId: game.hero.id, amount: 50 }, { type: 'damage', targetId: creep.id, amount: 50 },
+    { type: 'death', unitId: creep.id },
+  ]);
+  assert(cues.map((cue) => cue.name).join(' ').startsWith('swing ') && cues[0].gain > cues[1].gain, 'yours louder than theirs');
+  assert(cues.slice(2).map((cue) => cue.name).join(' ') === 'hurt hit creepDown', 'being hurt is not the same as hurting');
+  game.hero.aegis--;
+  assert(heard() === 'revive', 'an extra life');
+  game.phase = 'lost';
+  assert(heard() === 'defeat' && heard() === '', 'the end, once');
+});
+
+test('looks: every hero and creep has one, and its body is made of real numbers in every pose', () => {
+  const looks = batchHeroes().map(({ data }) => DB.looks.heroes[data.name]).concat(Object.keys(DB.waves.types).map((key) => DB.looks.creeps[key]));
+  const state = { stride: 1, moving: 1, time: 2, angry: true };
+  for (const look of looks) {
+    assert(look && ATTACK_POSES[look.style] && SHAPES[look.shape], JSON.stringify(look));
+    for (const pose of Object.values(ATTACK_POSES[look.style]).concat(Object.values(CAST_POSES))) {
+      for (const fall of [0, 1]) {
+        const numbers = JSON.stringify(figureParts(look, pose, state, fall));
+        assert(!numbers.includes('null') && !numbers.includes('undefined'), `${look.shape} ${numbers.slice(0, 200)}`);
+      }
+    }
+  }
+});
+
+test('animation: legs move when it walks, the arm goes back and then hits, and spells raise the arms', () => {
+  const sim = createSim(3);
+  const hero = addTestHero(sim, 'Sven', 5, 500, 500);
+  const { step, actor } = stageFor(sim);
+  step(0.1);
+  assert(actor(hero).moving < 0.1, 'still');
+  orderMove(hero, 900, 500);
+  step(0.4);
+  assert(actor(hero).moving > 0.8 && actor(hero).stride > 1, 'running');
+  const creep = addTestCreep(sim, hero.x + 100, 500, { maxHp: 1e6, moveSpeed: 0 });
+  orderAttack(hero, creep);
+  let back = Infinity;
+  let front = -Infinity;
+  for (let i = 0; i < 120; i++) {
+    step(TEST_STEP);
+    back = Math.min(back, actor(hero).pose.hr[0]);
+    front = Math.max(front, actor(hero).pose.hr[0]);
+  }
+  assert(back < 0 && front > 0.7, `the hand went from ${back} to ${front}`);
+  assert(actor(creep).hit > 0 || actor(hero).swings > 0, 'and it hit');
+  hero.order = { type: 'idle' };
+  creep.dead = true;
+  hero.abilities = [newAbility('sven_warcry')];
+  hero.abilities[0].level = 1;
+  assert(orderCast(hero, 0) === null, 'casts');
+  let hands = 0;
+  for (let i = 0; i < 40; i++) {
+    step(TEST_STEP);
+    hands = Math.max(hands, Math.min(actor(hero).pose.hr[2], actor(hero).pose.hl[2]));
+  }
+  assert(hands > 2.4, `both arms up: ${hands}`);
+});
+
+test('animation: the dead fall for a moment and leave, and a dead hero stays on the ground', () => {
+  const sim = createSim(4);
+  const hero = addTestHero(sim, 'Axe', 1, 500, 500);
+  const creep = addTestCreep(sim, 900, 500);
+  const { step, stage, actor } = stageFor(sim);
+  step(0.1);
+  applyDamage(sim, hero, creep, 1e6, 'pure');
+  step(0.2);
+  assert(actor(creep) && actor(creep).dead > 0, 'falling');
+  step(MOTION.death);
+  assert(!actor(creep), 'gone');
+  hero.dead = true;
+  step(2);
+  assert(stage.actors.has(hero) && actor(hero).dead > 1, 'the hero stays');
+  hero.dead = false;
+  hero.hp = 1;
+  step(0.1);
+  assert(actor(hero).dead === null, 'back on its feet');
+});
+
+test('animation never changes the fight: with and without a stage it ends the same', () => {
+  const play = (watched) => {
+    const game = createGame(heroByName('Zeus'), 21);
+    const brain = createBrain(game.sim.rng, heroByName('Zeus'));
+    const stage = createStage();
+    for (let i = 0; i < 3000; i++) {
+      aiStep(game, brain, TEST_STEP);
+      stepPlaying(game);
+      if (watched) {
+        stepStage(stage, game.sim, TEST_STEP, game.hero);
+        feedStage(stage, game.sim.events);
+      }
+      game.sim.events.length = 0;
+    }
+    return JSON.stringify([game.round, game.hero.hp, game.hero.x, game.hero.gold, game.sim.units.map((unit) => [unit.x, unit.y, unit.hp])]);
+  };
+  assert(play(true) === play(false), 'the same fight');
+});
+
+test('camera: still in the middle, and slides so the hero is never cut by an edge', () => {
+  const middle = cameraGoal({ x: ARENA.width / 2, y: ARENA.height / 2 });
+  assert(middle.x === 0 && middle.y === 0, 'still');
+  const corner = cameraGoal({ x: 0, y: 0 });
+  assert(corner.x === CAMERA.left && corner.y === CAMERA.top, 'slides in the corner');
+  // The painted forest covers all it can show.
+  const scale = worldScale({ width: 1280 });
+  for (const edge of [CAMERA.left, CAMERA.right, CAMERA.top, CAMERA.bottom]) assert(edge * scale + 9 <= BORDER, `${edge} fits`);
+});
+
+test('clicking anywhere on a body picks it, and the one in front wins', () => {
+  const sim = createSim(5);
+  const back = addTestCreep(sim, 500, 500);
+  const front = addTestCreep(sim, 500, 540);
+  assert(unitUnder(sim.units, { x: 500, y: 500 - 50 }, 10) === back, 'the head');
+  assert(unitUnder(sim.units, { x: 500, y: 520 }, 10) === front, 'the nearest one');
+  assert(unitUnder(sim.units, { x: 700, y: 500 }, 10) === null, 'nobody');
 });
 
 async function runTests() {
@@ -2153,7 +3712,10 @@ async function runTests() {
     return;
   }
   let passed = 0;
-  for (const { name, fn } of tests) {
+  // The console runner shares the tests out among threads; the page runs them all.
+  const shard = globalThis.testShard || { index: 0, count: 1 };
+  const mine = tests.filter((entry, i) => i % shard.count === shard.index);
+  for (const { name, fn } of mine) {
     const row = document.createElement('li');
     try {
       fn();
@@ -2165,7 +3727,7 @@ async function runTests() {
     }
     list.append(row);
   }
-  summary.textContent = `${passed === tests.length ? '✅' : '❌'} ${passed}/${tests.length} pruebas`;
+  summary.textContent = `${passed === mine.length ? '✅' : '❌'} ${passed}/${mine.length} pruebas`;
   document.title = summary.textContent;
 }
 

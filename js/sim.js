@@ -9,19 +9,24 @@ const HERO_RADIUS = 28;
 const HERO_ACQUIRE_RANGE = 800;
 const MAX_EVENTS = 500;
 const MIN_MOVE_SPEED = 100;
+// Decision D4: once a hero's stun ends, nothing can stun it again for this long.
+const STUN_GUARD = 1;
 // Stats that only statuses and items give; every unit starts without them.
-const NO_EXTRAS = { evasion: 0, lifesteal: 0, spellAmp: 0 };
+const NO_EXTRAS = { evasion: 0, lifesteal: 0, spellAmp: 0, spellLifesteal: 0, spellAuraPct: 0, cooldownPct: 0, manaCostPct: 0, damageBlock: 0, healCutPct: 0, accuracy: 0, stunResist: 0 };
 
 // mulberry32: small seeded generator so a match can be replayed exactly.
+// state(): where it is, to go on from there with makeRng(state).
 function makeRng(seed) {
   let state = seed >>> 0;
-  return () => {
+  const next = () => {
     state = (state + 0x6D2B79F5) >>> 0;
     let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  next.state = () => state;
+  return next;
 }
 
 function createSim(seed) {
@@ -33,67 +38,84 @@ function createSim(seed) {
 // A status (modifier) is { id, sourceId, duration, stacks, stats, flags, tick, passive }.
 // stats: armor, magicResist, attackSpeed, attackRange, damage, damagePct, moveSpeedPct, evasion,
 //        hpRegen, manaRegen, manaRegenPct, lifesteal, spellAmp, str, agi, int, moveSpeed (flat),
+//        spellLifesteal, spellAuraPct (enemies close by take more from its spells),
+//        cooldownPct and manaCostPct (how much shorter and cheaper),
 //        boots (flat move speed that does not stack: only the best pair counts).
-// damageTakenPct, damageDealtPct (Aegis advantage, curse marks).
+// damageTakenPct, damageDealtPct (Aegis advantage).
 // flags: stunned, rooted, disarmed, silenced, taunted, immune (enemies cannot put statuses on it).
+const ADDED_STATS = new Set(['armor', 'magicResist', 'attackSpeed', 'attackRange', 'hpRegen', 'manaRegen', 'damageMax', 'maxHp', 'maxMana',
+  'lifesteal', 'spellAmp', 'spellLifesteal', 'spellAuraPct', 'cooldownPct', 'manaCostPct', 'damageBlock', 'projectileSpeed',
+  'healCutPct', 'accuracy', 'stunResist']);
+
+// This runs very often, so it only looks at the fields each status really has.
+// How much of a healing gets through (js/counters.js).
+function healFactor(stats) {
+  return 1 - Math.min(100, stats.healCutPct || 0) / 100;
+}
+
+// Every healing goes through here, except the slow one of each second (see recomputeStats).
+function gainHealth(unit, amount) {
+  if (!unit.dead) unit.hp = Math.min(unit.stats.maxHp, unit.hp + amount * healFactor(unit.stats));
+}
+
 function recomputeStats(unit) {
   const stats = Object.assign({}, unit.baseStats);
   const flags = {};
-  let movePct = 0;
-  let damagePct = 0;
-  let takenPct = 0;
-  let dealtPct = 0;
-  let manaRegenPct = 0;
-  let dodge = 1;
-  let moveFlat = 0;
-  let boots = 0;
+  const percent = { damagePct: 0, damageTakenPct: unit.baseStats.damageTakenPct || 0, damageDealtPct: 0, moveSpeedPct: 0, manaRegenPct: 0, moveSpeed: 0 };
   const attrs = { str: 0, agi: 0, int: 0 };
+  let dodge = 1;
+  let boots = 0;
   for (const mod of unit.mods) {
     const n = mod.stacks || 1;
-    const s = mod.stats || {};
-    stats.armor += (s.armor || 0) * n;
-    stats.magicResist += (s.magicResist || 0) * n;
-    stats.attackSpeed += (s.attackSpeed || 0) * n;
-    stats.attackRange += (s.attackRange || 0) * n;
-    stats.hpRegen += (s.hpRegen || 0) * n;
-    stats.manaRegen += (s.manaRegen || 0) * n;
-    stats.damageMin += (s.damage || 0) * n;
-    stats.damageMax += ((s.damage || 0) + (s.damageMax || 0)) * n;
-    stats.maxHp += (s.maxHp || 0) * n;
-    stats.maxMana += (s.maxMana || 0) * n;
-    damagePct += (s.damagePct || 0) * n;
-    takenPct += (s.damageTakenPct || 0) * n;
-    dealtPct += (s.damageDealtPct || 0) * n;
-    movePct += (s.moveSpeedPct || 0) * n;
-    manaRegenPct += (s.manaRegenPct || 0) * n;
-    stats.lifesteal += (s.lifesteal || 0) * n;
-    stats.spellAmp += (s.spellAmp || 0) * n;
-    moveFlat += (s.moveSpeed || 0) * n;
-    boots = Math.max(boots, s.boots || 0);
-    for (const attr of Object.keys(attrs)) attrs[attr] += (s[attr] || 0) * n;
-    if (s.evasion) dodge *= 1 - s.evasion;
-    for (const flag of mod.flags || []) flags[flag] = mod;
+    const s = mod.stats;
+    mod.counted = s;
+    for (const key in s) {
+      const value = s[key];
+      if (!value) continue;
+      if (key === 'damage') {
+        stats.damageMin += value * n;
+        stats.damageMax += value * n;
+      } else if (key === 'evasion') dodge *= 1 - value;
+      else if (key === 'boots') boots = Math.max(boots, value);
+      else if (percent[key] !== undefined) percent[key] += value * n;
+      else if (attrs[key] !== undefined) attrs[key] += value * n;
+      else if (ADDED_STATS.has(key)) stats[key] += value * n;
+    }
+    if (mod.flags) for (const flag of mod.flags) flags[flag] = mod;
   }
   if (unit.data && (attrs.str || attrs.agi || attrs.int)) {
     const bonus = attributeStats(unit.data.primary_attr, attrs.str, attrs.agi, attrs.int);
     for (const attr of Object.keys(attrs)) stats[attr] += attrs[attr];
-    for (const key of ['maxHp', 'hpRegen', 'maxMana', 'manaRegen', 'magicResist', 'armor', 'attackSpeed']) stats[key] += bonus[key];
+    for (const key of ['maxHp', 'hpRegen', 'maxMana', 'manaRegen', 'magicResist', 'spellAmp', 'armor', 'attackSpeed']) stats[key] += bonus[key];
     stats.damageMin += bonus.damage;
     stats.damageMax += bonus.damage;
   }
   // Percentage damage is based on the unit's own damage, like in Dota.
-  stats.damageMin += unit.baseStats.damageMin * damagePct / 100;
-  stats.damageMax += unit.baseStats.damageMax * damagePct / 100;
-  stats.manaRegen *= 1 + manaRegenPct / 100;
+  stats.damageMin += unit.baseStats.damageMin * percent.damagePct / 100;
+  stats.damageMax += unit.baseStats.damageMax * percent.damagePct / 100;
+  stats.manaRegen *= 1 + percent.manaRegenPct / 100;
   stats.evasion = 1 - dodge;
-  stats.damageTakenPct = takenPct;
-  stats.damageDealtPct = dealtPct;
+  stats.hpRegen *= healFactor(stats);
+  stats.damageTakenPct = percent.damageTakenPct;
+  stats.damageDealtPct = percent.damageDealtPct;
   if (unit.baseStats.moveSpeed > 0) {
-    stats.moveSpeed = Math.max(MIN_MOVE_SPEED, (unit.baseStats.moveSpeed + moveFlat + boots) * (1 + movePct / 100));
+    stats.moveSpeed = Math.max(MIN_MOVE_SPEED, (unit.baseStats.moveSpeed + percent.moveSpeed + boots) * (1 + percent.moveSpeedPct / 100));
   }
   Object.assign(stats, attackTiming(stats.baseAttackTime, stats.baseAttackPoint, stats.attackSpeed));
   unit.stats = stats;
+  unit.counted = { base: unit.baseStats, mods: unit.mods, count: unit.mods.length };
+  // Every way a stun can end (time, a dispel) goes through here.
+  if (unit.kind === 'hero' && unit.flags && unit.flags.stunned && !flags.stunned) unit.stunGuard = STUN_GUARD;
   unit.flags = flags;
+}
+
+// Whether something changed since the last count. Statuses that vary with time put a new `stats` object in place of
+// the old one; whoever edits an object in place has to call recomputeStats.
+function statsChanged(unit) {
+  const { counted, mods } = unit;
+  if (!counted || counted.base !== unit.baseStats || counted.mods !== mods || counted.count !== mods.length) return true;
+  for (const mod of mods) if (mod.stats !== mod.counted) return true;
+  return false;
 }
 
 function findMod(unit, id) {
@@ -104,6 +126,10 @@ function findMod(unit, id) {
 function addMod(sim, target, spec) {
   if (target.dead) return null;
   if (target.flags.immune && spec.sourceId !== target.id) return null;
+  if (target.stunGuard > 0 && (spec.flags || []).includes('stunned')) return null;
+  if (target.stats.stunResist > 0 && spec.sourceId !== target.id && (spec.flags || []).includes('stunned')) {
+    spec = Object.assign({}, spec, { duration: spec.duration * (1 - Math.min(100, target.stats.stunResist) / 100) });
+  }
   let mod = target.mods.find((m) => m.id === spec.id && m.sourceId === spec.sourceId);
   if (mod) {
     Object.assign(mod, spec, { stacks: spec.maxStacks ? Math.min(spec.maxStacks, mod.stacks + 1) : 1 });
@@ -120,12 +146,15 @@ function removeMod(unit, id) {
   recomputeStats(unit);
 }
 
+// For the rounding of the steps: without it an effect or a zone could end just short of its last tick.
+const TICK_MARGIN = 1e-6;
+
 function stepMods(sim, unit, dt) {
   let expired = false;
   for (const mod of unit.mods) {
     if (mod.tick) {
       mod.tickTimer += dt;
-      while (mod.tickTimer >= mod.tick.interval && !unit.dead) {
+      while (mod.tickTimer >= mod.tick.interval - TICK_MARGIN && !unit.dead) {
         mod.tickTimer -= mod.tick.interval;
         mod.tick.run(mod, unit);
       }
@@ -133,7 +162,10 @@ function stepMods(sim, unit, dt) {
     mod.duration -= dt;
     if (mod.duration <= 0) expired = true;
   }
-  if (expired) unit.mods = unit.mods.filter((mod) => mod.duration > 0);
+  if (expired) {
+    unit.mods = unit.mods.filter((mod) => mod.duration > 0);
+    recomputeStats(unit);
+  }
 }
 
 // ---- Units ----
@@ -155,6 +187,7 @@ function addUnit(sim, props) {
     castTime: null,
     channel: null,
     knock: null,
+    stunGuard: 0,
     attackCooldown: 0,
     mods: [],
     abilities: [],
@@ -172,7 +205,7 @@ function addUnit(sim, props) {
 function addHero(sim, heroData, level, team, x, y) {
   return addUnit(sim, {
     kind: 'hero',
-    name: heroData.localized_name,
+    name: heroData.title || heroData.localized_name,
     data: heroData,
     level,
     skillPoints: level,
@@ -276,7 +309,9 @@ function addZone(sim, spec) {
 }
 
 function stepZones(sim, dt) {
-  sim.zones = sim.zones.filter((zone) => {
+  const zones = sim.zones;
+  const count = zones.length;
+  const kept = zones.filter((zone) => {
     if (zone.followId !== null) {
       const owner = findUnit(sim, zone.followId);
       if (!owner) return false;
@@ -289,14 +324,18 @@ function stepZones(sim, dt) {
     }
     zone.age += dt;
     zone.timer += dt;
-    while (zone.timer >= zone.interval) {
+    while (zone.timer >= zone.interval - TICK_MARGIN) {
       zone.timer -= zone.interval;
       zone.run(zone);
     }
     if (zone.age < zone.duration) return true;
-    if (zone.channelOf !== null) findUnit(sim, zone.channelOf).channel = null;
+    // What it just did can have taken its owner away (the last blow of a duel).
+    const owner = zone.channelOf === null ? null : findUnit(sim, zone.channelOf);
+    if (owner && owner.channel === zone) owner.channel = null;
     return false;
   });
+  // A zone can leave another one behind as it ends (the filter does not see those).
+  sim.zones = kept.concat(zones.slice(count));
 }
 
 function stepTimers(sim) {
@@ -316,15 +355,27 @@ function runHooks(sim, unit, hook, ...args) {
   for (const item of equippedItems(unit)) {
     if (item.def[hook]) item.def[hook](itemContext(sim, unit, item), ...args);
   }
+  for (const key of unit.relics || []) {
+    if (RELICS[key][hook]) RELICS[key][hook](relicContext(sim, unit, key), ...args);
+  }
+  const gift = giftOf(unit);
+  if (gift && gift[hook]) gift[hook](giftContext(sim, unit), ...args);
 }
 
-function applyDamage(sim, source, target, amount, type) {
+// by: what it was done with (an ability, an item, 'attack'), for the hero's tally.
+function applyDamage(sim, source, target, amount, type, by) {
   if (target.dead) return 0;
   let dealt = amount;
   if (type === 'physical') dealt *= armorMultiplier(target.stats.armor);
   if (type === 'magical') dealt *= 1 - target.stats.magicResist / 100;
   dealt *= Math.max(0, 1 + (target.stats.damageTakenPct || 0) / 100);
   if (source && source.stats) dealt *= Math.max(0, 1 + (source.stats.damageDealtPct || 0) / 100);
+  if (source && source.kind === 'hero' && target.kind === 'hero') dealt *= preyFactor(source, target);
+  if (source && source.kind === 'hero' && source.team !== target.team) {
+    if (!source.tally) source.tally = { damage: {}, kills: 0 };
+    source.tally.damage[by || 'other'] = (source.tally.damage[by || 'other'] || 0) + Math.min(dealt, target.hp);
+    if (dealt >= target.hp) source.tally.kills++;
+  }
   target.hp -= dealt;
   pushEvent(sim, { type: 'damage', targetId: target.id, x: target.x, y: target.y, amount: dealt, damageType: type });
   if (target.hp <= 0) {
@@ -333,26 +384,35 @@ function applyDamage(sim, source, target, amount, type) {
     target.channel = null;
     pushEvent(sim, { type: 'death', unitId: target.id, killerId: source ? source.id : null, x: target.x, y: target.y });
     runHooks(sim, target, 'onDeath', source);
+    if (source && source.kind === 'hero' && !source.dead) runHooks(sim, source, 'onKill', target);
   } else if (source && source.team !== target.team) {
     runHooks(sim, target, 'onDamaged', source, dealt);
+    if (source.kind === 'hero' && !source.dead) runHooks(sim, source, 'onHurt', target);
   }
   return dealt;
+}
+
+// What is left of an attack after the target's block: creeps' blows are blocked by half, and a fifth always gets in.
+const BLOCK = { creeps: 0.5, least: 0.2 };
+function blockedDamage(attacker, target, damage) {
+  const block = (target.stats.damageBlock || 0) * (attacker.kind === 'creep' ? BLOCK.creeps : 1);
+  return block > 0 ? Math.max(damage * BLOCK.least, damage - block) : damage;
 }
 
 // An attack that reaches its target: it can miss, then hurts, then triggers attack effects.
 function landAttack(sim, attacker, target, attack) {
   if (target.dead) return;
-  if (sim.rng() < target.stats.evasion) {
+  if (sim.rng() < target.stats.evasion * (1 - Math.min(100, attacker.stats.accuracy || 0) / 100)) {
     pushEvent(sim, { type: 'miss', x: target.x, y: target.y });
     return;
   }
-  const dealt = applyDamage(sim, attacker, target, attack.damage, 'physical');
+  const dealt = applyDamage(sim, attacker, target, blockedDamage(attacker, target, attack.damage), 'physical', 'attack');
   if (attack.crit) pushEvent(sim, { type: 'crit', x: target.x, y: target.y, amount: dealt });
   if (attacker.stats.lifesteal > 0 && !attacker.dead) {
-    attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + dealt * attacker.stats.lifesteal / 100);
+    gainHealth(attacker, dealt * attacker.stats.lifesteal / 100);
   }
   if (!attacker.dead) runHooks(sim, attacker, 'onAttackLanded', target, attack, dealt);
-  if (!target.dead) runHooks(sim, target, 'onAttacked', attacker);
+  if (!target.dead) runHooks(sim, target, 'onAttacked', attacker, dealt);
 }
 
 function rollAttackDamage(sim, unit) {
@@ -363,10 +423,12 @@ function rollAttackDamage(sim, unit) {
 function launchAttack(sim, unit, target) {
   const attack = { damage: rollAttackDamage(sim, unit) };
   runHooks(sim, unit, 'onAttackStart', target, attack);
+  pushEvent(sim, { type: 'attack', unitId: unit.id });
   if (unit.stats.projectileSpeed > 0) {
     sim.projectiles.push({
       x: unit.x,
       y: unit.y,
+      fromId: unit.id,
       targetId: target.id,
       speed: unit.stats.projectileSpeed,
       onHit: (hitTarget) => landAttack(sim, unit, hitTarget, attack),
@@ -443,7 +505,8 @@ function stepAttack(sim, unit, target, dt) {
 }
 
 function stepUnit(sim, unit, dt) {
-  recomputeStats(unit);
+  if (statsChanged(unit)) recomputeStats(unit);
+  unit.stunGuard = Math.max(0, unit.stunGuard - dt);
   unit.hp = Math.min(unit.stats.maxHp, unit.hp + unit.stats.hpRegen * dt);
   unit.mana = Math.min(unit.stats.maxMana, unit.mana + unit.stats.manaRegen * dt);
   unit.attackCooldown = Math.max(0, unit.attackCooldown - dt);
