@@ -1807,6 +1807,18 @@ test('books: a retraining book swaps the ability you choose and the new one keep
   assert(!findMod(game.hero, 'passive:axe_counter_helix'), 'the old passive is gone');
 });
 
+test('books: a pending cast is dropped when a book swaps its ability', () => {
+  // Warcry needs no target and Frostbite does: the old order must not fire the new ability.
+  const game = bookGame(['sven_warcry', 'axe_counter_helix'], [1, 1], 5);
+  const hero = game.hero;
+  hero.mana = hero.stats.maxMana;
+  assert(orderCast(hero, 0, null) === null, 'ordered');
+  swapAbility(hero, 0, 'crystal_maiden_frostbite');
+  stepSim(game.sim, TEST_STEP);
+  assert(hero.order.type === 'idle', `order ${hero.order.type}`);
+  assert(hero.abilities[0].cooldown === 0, 'the new ability was not spent');
+});
+
 test('books: an ability that cannot go that high yet gives the points back', () => {
   const game = bookGame(['sven_storm_bolt', 'axe_counter_helix'], [3, 1], 5);
   giveBook(game.hero, 'retrain');
@@ -2087,6 +2099,18 @@ test('Aghanim: the scepter gives Unrefined Fireblast to whoever has Fireblast; i
     assert(game.draft.replace !== 2, 'a torn page never takes it');
     game.draft = null;
   }
+});
+
+test('Aghanim: a pending Unrefined Fireblast is dropped when the scepter is sold', () => {
+  const { sim, hero } = aghanimHero('Ogre Magi');
+  hero.gold = 1e5;
+  buyItem(hero, SCEPTER);
+  const dummy = addDummy(sim, 1200, 600);
+  const index = hero.abilities.findIndex((ability) => ability.key === 'ogre_magi_unrefined_fireblast');
+  assert(orderCast(hero, index, dummy) === null, 'ordered');
+  sellItem(hero, 0);
+  stepSim(sim, TEST_STEP);
+  assert(hero.order.type === 'idle' && dummy.hp === dummy.stats.maxHp, 'nothing fires');
 });
 
 test('Aghanim: with the shard Battle Hunger stacks and Arcane Bolt fires three', () => {

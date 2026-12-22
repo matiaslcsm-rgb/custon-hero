@@ -207,8 +207,13 @@ function tryUseItem(slot) {
 function trySellItem(slot) {
   const item = game.hero.items[slot];
   if (!item) return;
-  if (sellFromInventory(game, slot)) say(`Vendiste ${DB.items[item.key].dname} por ${sellPrice(item.key)} de oro`);
-  else say('Los ítems se venden entre rondas');
+  if (!sellFromInventory(game, slot)) {
+    say('Los ítems se venden entre rondas');
+    return;
+  }
+  // Selling the scepter can take away the ability being aimed.
+  view.targeting = null;
+  say(`Vendiste ${DB.items[item.key].dname} por ${sellPrice(item.key)} de oro`);
 }
 
 // ---- Books ----

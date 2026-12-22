@@ -188,7 +188,7 @@ function orderCast(unit, index, target) {
   const problem = castProblem(unit, ability);
   if (problem) return problem;
   const cast = ability.def.cast;
-  const order = { type: 'cast', index, targetId: null };
+  const order = { type: 'cast', index, ability, targetId: null };
   if (cast === 'ally') order.targetId = unit.id;
   if (cast === 'unit') order.targetId = target.id;
   if (cast === 'point') Object.assign(order, { x: target.x, y: target.y });
@@ -239,6 +239,12 @@ function fireAbility(sim, unit, ability, target, point) {
 function stepCastOrder(sim, unit, dt) {
   const order = unit.order;
   const ability = unit.abilities[order.index];
+  // A book or a sold scepter can change the bar while the order waits: it was for the ability that is gone.
+  if (ability !== order.ability) {
+    unit.castTime = null;
+    unit.order = { type: 'idle' };
+    return;
+  }
   let target = null;
   if (order.targetId !== null) target = findUnit(sim, order.targetId);
   if (castProblem(unit, ability) || (order.targetId !== null && !target)) {
