@@ -87,3 +87,22 @@ héroe de inteligencia (Crystal Maiden). A vigilar: muchas eliminaciones en el R
 `final-version` a `main`.
 
 **Uso:** al empezar, 2% del límite de 5 horas; al terminar, 38%.
+
+## 2026-12-22 (martes) · sesión con el usuario
+
+**Qué quedó hecho** (en la rama `final-version`, subido a GitHub):
+- **Error que congelaba la partida, arreglado.** Si un libro cambiaba una habilidad justo cuando el héroe estaba por
+  usarla, el juego se rompía. Ahora esa orden se cancela. También se cubrió el caso parecido de vender el cetro con
+  Unrefined Fireblast pendiente o apuntando.
+- **La tarea diaria ya no se traba por cambios sin guardar.** Del 13 de noviembre al 21 de diciembre no avanzó por un
+  número de Roshan sin guardar (hoy quedó guardado: crece 8% por aparición en vez de 15%). Desde ahora trabaja en su
+  propia copia, en la rama `tarea-diaria`, y pasa lo terminado a `final-version`. Si algo la frena, lo avisa con una
+  pregunta concreta.
+- Pruebas: de 115 a 117, todas bien.
+
+**Banco de 29 partidas con el Roshan nuevo (antes del arreglo):** ronda 60,5 en promedio (con 15% daba 55,1). A
+vigilar: los héroes de inteligencia ganaron el 1% de las veces y los de agilidad el 27% (se espera 12,5%), y la mitad
+de los eliminados cae en rondas de Roshan.
+
+**Quedó pendiente:** de las decisiones ya tomadas, no están hechas la inmunidad de 1 segundo después de un
+aturdimiento (D4) ni el botón de velocidad ×2 (D1), y no figuran como ítems en el plan.
